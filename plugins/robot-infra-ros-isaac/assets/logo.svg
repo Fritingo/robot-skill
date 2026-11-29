@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- ROS node-graph hexagon -->
+  <polygon points="128,30 212,79 212,177 128,226 44,177 44,79" fill="none" stroke="#10B981" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Isaac Sim isometric wireframe cube -->
+  <polygon points="128,78 172,103 172,153 128,178 84,153 84,103" fill="#06B6D4" fill-opacity="0.18" stroke="#06B6D4" stroke-width="7" stroke-linejoin="round"/>
+  <polyline points="84,103 128,128 172,103" fill="none" stroke="#06B6D4" stroke-width="7" stroke-linejoin="round"/>
+  <line x1="128" y1="128" x2="128" y2="178" stroke="#06B6D4" stroke-width="7" stroke-linecap="round"/>
+  <!-- graph nodes -->
+  <circle cx="128" cy="30" r="12" fill="#10B981" stroke="#0F172A" stroke-width="5"/>
+  <circle cx="212" cy="177" r="12" fill="#10B981" stroke="#0F172A" stroke-width="5"/>
+  <circle cx="44" cy="177" r="12" fill="#10B981" stroke="#0F172A" stroke-width="5"/>
+  <circle cx="128" cy="128" r="9" fill="#0F172A" stroke="#10B981" stroke-width="4"/>
+</svg>

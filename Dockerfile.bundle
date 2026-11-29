@@ -1,0 +1,8 @@
+FROM busybox:1.38-musl
+LABEL org.opencontainers.image.title="robot-skill bundle" \
+      org.opencontainers.image.description="Air-gapped offline bundle for Fritingo/robot-skill (ROS 2 Jazzy + Isaac Sim 6.x AI Agent Plugin)" \
+      org.opencontainers.image.source="https://github.com/Fritingo/robot-skill"
+WORKDIR /opt/bundle
+COPY dist/robot-skill-v1-bundle.zip /opt/bundle/robot-skill-v1-bundle.zip
+COPY dist/SHA256SUMS /opt/bundle/SHA256SUMS
+CMD ["ls", "-lh", "/opt/bundle"]

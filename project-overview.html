@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>robot-infra-ros-isaac — ROS 2 Jazzy + Isaac Sim 6.x AI Agent 使用手冊</title>
+  <style>
+    :root {
+      --bg: #0b1020; --bg-elev: #121931; --bg-card: #161f3d; --bg-code: #0c1224;
+      --border: #25325c; --text: #e6ecff; --text-muted: #98a6cc;
+      --accent: #38bdf8; --accent-2: #818cf8; --green: #34d399;
+      --amber: #fbbf24; --red: #f87171; --shadow: 0 12px 32px rgba(0,0,0,.35);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    [data-theme="light"] {
+      --bg: #f4f7fc; --bg-elev: #ffffff; --bg-card: #ffffff; --bg-code: #0f172a;
+      --border: #dbe3f3; --text: #0f172a; --text-muted: #475569;
+      --accent: #0284c7; --accent-2: #4f46e5; --green: #059669;
+      --amber: #d97706; --red: #dc2626; --shadow: 0 8px 24px rgba(15,23,42,.08);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.65; display: flex; min-height: 100vh; }
+    .sidebar { width: 270px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--bg-elev); border-right: 1px solid var(--border); padding: 18px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .brand-logo { width: 36px; height: 36px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 14px; flex-shrink: 0; }
+    .brand-title { font-weight: 700; font-size: 14.5px; }
+    .brand-sub { font-size: 11.5px; color: var(--text-muted); }
+    .nav-link { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text-muted); text-decoration: none; font-size: 13px; transition: .15s; }
+    .nav-link:hover, .nav-link.active { background: rgba(56,189,248,.12); color: var(--accent); }
+    .theme-btn { margin-top: auto; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text); cursor: pointer; font-size: 12.5px; }
+    .main { flex: 1; padding: 28px 36px 64px; max-width: 1120px; width: 100%; margin: 0 auto; }
+    h1 { font-size: 26px; margin: 0 0 8px; }
+    h2 { font-size: 20px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+    h3 { font-size: 15.5px; margin: 16px 0 8px; }
+    p { margin: 8px 0; color: var(--text-muted); }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+    .badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card); color: var(--accent); font-weight: 600; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin: 12px 0; box-shadow: var(--shadow); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    pre { background: var(--bg-code); color: #e2e8f0; padding: 12px 14px; border-radius: 9px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; position: relative; border: 1px solid var(--border); margin: 8px 0; }
+    code { font-family: var(--mono); font-size: 12.5px; color: var(--accent); }
+    pre code { color: #e2e8f0; }
+    .copy-btn { position: absolute; top: 8px; right: 8px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
+    .copy-btn:hover { background: #334155; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--accent); font-weight: 600; background: rgba(56,189,248,.06); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tab-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text-muted); cursor: pointer; font-size: 12.5px; }
+    .tab-btn.active { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 700; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+    .pill-ok { background: rgba(52,211,153,.15); color: var(--green); }
+    .pill-warn { background: rgba(251,191,36,.15); color: var(--amber); }
+    .pill-err { background: rgba(248,113,113,.15); color: var(--red); }
+    input[type="text"], select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text); font-size: 13px; }
+    label { display: block; font-size: 12.5px; color: var(--text-muted); margin-bottom: 4px; }
+    @media (max-width: 860px) { body { flex-direction: column; } .sidebar { width: 100%; height: auto; position: static; } .main { padding: 18px; } }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">RS</div>
+      <div>
+        <div class="brand-title">robot-infra-ros-isaac</div>
+        <div class="brand-sub">v1.0.0 · 離線純 HTML 手冊</div>
+      </div>
+    </div>
+    <a class="nav-link" href="#overview">1. 總覽與架構</a>
+    <a class="nav-link" href="#router">2. 互動決策路由器</a>
+    <a class="nav-link" href="#install">3. 安裝與離線 Bundle</a>
+    <a class="nav-link" href="#builder">4. 互動指令產生器</a>
+    <a class="nav-link" href="#skills">5. Skills 與 4 支工具</a>
+    <a class="nav-link" href="#ladder">6. 驗證階梯 L0–L6</a>
+    <a class="nav-link" href="#troubleshoot">7. 故障排解速查</a>
+    <a class="nav-link" href="#status">8. 實測與驗證狀態</a>
+    <button class="theme-btn" id="themeBtn" type="button">切換淺色 / 深色主題</button>
+  </aside>
+
+  <main class="main">
+    <section id="overview">
+      <h1>robot-infra-ros-isaac 使用手冊</h1>
+      <p>專為 <strong>Fritingo/robot-infra v4</strong> 純內網 Kubernetes Pod 設計的 AI Agent 外掛：整合 <strong>ROS 2 Jazzy</strong> 與 <strong>NVIDIA Isaac Sim 6.x（Kit 110）</strong> 開發、橋接、驗證與安全規範。</p>
+      <div class="badges">
+        <span class="badge">ROS 2 Jazzy</span>
+        <span class="badge">Isaac Sim 6.2 / 6.3 (Kit 110)</span>
+        <span class="badge">RTX PRO 6000 +gfx MIG</span>
+        <span class="badge">Air-Gapped 純內網</span>
+        <span class="badge">Python 3.10+ 零外部依賴</span>
+      </div>
+
+      <div class="card">
+        <h3>系統架構圖（Pod 環境 ↔ Agent 外掛）</h3>
+        <svg viewBox="0 0 760 150" width="100%" style="max-width:760px;display:block;margin:8px auto">
+          <rect x="10" y="15" width="210" height="120" rx="10" fill="none" stroke="#38bdf8" stroke-width="2"/>
+          <text x="115" y="38" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">robot-infra v4 Pod</text>
+          <text x="115" y="60" text-anchor="middle" fill="#98a6cc" font-size="11">launch-isaac-sim (RO PVC)</text>
+          <text x="115" y="80" text-anchor="middle" fill="#98a6cc" font-size="11">mig-podman (Rootless GPU)</text>
+          <text x="115" y="100" text-anchor="middle" fill="#98a6cc" font-size="11">CycloneDDS (lo) + ros-bridge</text>
+          <text x="115" y="120" text-anchor="middle" fill="#98a6cc" font-size="11">PRO 6000 +gfx MIG</text>
+
+          <line x1="220" y1="75" x2="275" y2="75" stroke="#34d399" stroke-width="2.5" marker-end="url(#arr)"/>
+          <defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#34d399"/></marker></defs>
+
+          <rect x="275" y="15" width="220" height="120" rx="10" fill="none" stroke="#818cf8" stroke-width="2"/>
+          <text x="385" y="38" text-anchor="middle" fill="#818cf8" font-size="13" font-weight="700">robot-infra-ros-isaac</text>
+          <text x="385" y="60" text-anchor="middle" fill="#98a6cc" font-size="11">rules/AGENTS.md (常駐紅線)</text>
+          <text x="385" y="80" text-anchor="middle" fill="#98a6cc" font-size="11">3 Skills + 5 References</text>
+          <text x="385" y="100" text-anchor="middle" fill="#98a6cc" font-size="11">4 Stdlib Python Tools</text>
+          <text x="385" y="120" text-anchor="middle" fill="#98a6cc" font-size="11">3 Runnable Examples</text>
+
+          <line x1="495" y1="75" x2="550" y2="75" stroke="#34d399" stroke-width="2.5" marker-end="url(#arr)"/>
+
+          <rect x="550" y="15" width="200" height="120" rx="10" fill="none" stroke="#34d399" stroke-width="2"/>
+          <text x="650" y="38" text-anchor="middle" fill="#34d399" font-size="13" font-weight="700">交付與安全閘門</text>
+          <text x="650" y="60" text-anchor="middle" fill="#98a6cc" font-size="11">L0–L1 靜態與 PNG 檢查</text>
+          <text x="650" y="80" text-anchor="middle" fill="#98a6cc" font-size="11">L2–L3 /clock 與模擬驗證</text>
+          <text x="650" y="100" text-anchor="middle" fill="#98a6cc" font-size="11">L4–L6 實機授權與零速停止</text>
+          <text x="650" y="120" text-anchor="middle" fill="#98a6cc" font-size="11">4 行證據回報格式</text>
+        </svg>
+      </div>
+    </section>
+
+    <section id="router">
+      <h2>2. 互動決策路由器</h2>
+      <p>點選你目前的情境，立刻取得對應的 Skill、參考文件與第一步指令：</p>
+      <div class="tabs" id="routerTabs"></div>
+      <div class="card" id="routerOutput"></div>
+    </section>
+
+    <section id="install">
+      <h2>3. 快速安裝與離線 Bundle 提取</h2>
+      <div class="tabs" id="installTabs">
+        <button class="tab-btn active" data-inst="ws">工作區自動載入</button>
+        <button class="tab-btn" data-inst="bundle">Docker Hub 離線 Bundle</button>
+        <button class="tab-btn" data-inst="global">Linux / Windows 全域安裝</button>
+        <button class="tab-btn" data-inst="other">Claude Code / Codex</button>
+      </div>
+      <div class="card" id="installOutput"></div>
+    </section>
+
+    <section id="builder">
+      <h2>4. 互動指令產生器</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>選擇工具與參數</h3>
+          <label>工具</label>
+          <select id="bTool">
+            <option value="launch">launch-isaac-sim</option>
+            <option value="bridge">ros-bridge</option>
+            <option value="probe">ros2_live_probe.py</option>
+            <option value="validate">validate_isaac_ros.py</option>
+          </select>
+          <div id="bFields" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <h3>產生的指令（可直接複製）</h3>
+          <pre><code id="bCmd"></code><button class="copy-btn" data-copy="bCmd" type="button">複製</button></pre>
+          <p id="bNote" style="font-size:12px"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="skills">
+      <h2>5. Skills、常駐規則與 4 支工具</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>robot-infra-ros-isaac</h3>
+          <p>主 Skill：操作契約、決策路由、4 階段流程、L0–L6 驗證階梯與 5 份深入參考文件。</p>
+        </div>
+        <div class="card">
+          <h3>isaac-sim-workflow-qa</h3>
+          <p>建場景、URDF/XACRO→USD、PhysicsScene、RTX 感測器、Replicator SDG、live 迭代與截圖 QA。</p>
+        </div>
+        <div class="card">
+          <h3>ros2-bridge-ops</h3>
+          <p>CycloneDDS <code>lo</code>、<code>mig-podman</code>、<code>ros-bridge</code> 跨 Pod 橋接、<code>/clock</code>、QoS 與受限移動。</p>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>腳本</th><th>用途</th><th>關鍵安全設計</th></tr></thead>
+        <tbody>
+          <tr><td><code>env_preflight.py</code></td><td>唯讀環境檢查（GPU/MIG、Vulkan、PVC、<code>/dev/shm</code>、ROS）</td><td>純唯讀，偵測 <code>portable.txt</code> 與非 <code>+gfx</code> MIG</td></tr>
+          <tr><td><code>validate_isaac_ros.py</code></td><td>靜態 QA（<code>--script</code> / <code>--ros-ws</code> / <code>--image</code> / <code>--plugin-dir</code>）</td><td>抓 <code>omni.isaac.*</code>、硬編碼路徑/IP、黑畫面 PNG</td></tr>
+          <tr><td><code>isaac_remote_client.py</code></td><td>Kit <code>python_server</code> 客戶端（8226）</td><td>預設拒絕非 loopback 主機，支援 <code>--dry-run</code></td></tr>
+          <tr><td><code>ros2_live_probe.py</code></td><td>有逾時上限的 ROS 2 探測與 <code>safe-move</code></td><td>外部 bridge 啟用時拒絕移動；結尾必送零速度</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="ladder">
+      <h2>6. 驗證階梯 L0–L6 與安全邊界</h2>
+      <table>
+        <thead><tr><th>等級</th><th>證據來源</th><th>絕對不可宣稱</th></tr></thead>
+        <tbody>
+          <tr><td><span class="pill pill-ok">L0</span></td><td>靜態語法 / AST / 外掛結構檢查</td><td>任何執行期或模擬行為</td></tr>
+          <tr><td><span class="pill pill-ok">L1</span></td><td>單元測試、<code>--dry-run</code>、QoS 宣告檢查</td><td>模擬或硬體就緒</td></tr>
+          <tr><td><span class="pill pill-warn">L2</span></td><td>無頭純物理模擬（200+ frames 穩定）</td><td>渲染正確或 ROS 橋接正常</td></tr>
+          <tr><td><span class="pill pill-warn">L3</span></td><td>完整 RTX + ROS 2 模擬、<code>/clock</code> 前進、已檢視截圖</td><td>實體硬體安全</td></tr>
+          <tr><td><span class="pill pill-err">L4–L6</span></td><td>僅限操作員明確授權、有限速保護、獨立急停與 MCAP 紀錄</td><td>超出已測範圍的安全性</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="troubleshoot">
+      <h2>7. 故障排解速查表</h2>
+      <input type="text" id="tsSearch" placeholder="輸入關鍵字過濾（例如：Vulkan、/clock、QoS、portable、401、SIGALRM、shm）..." style="margin-bottom:10px" />
+      <table>
+        <thead><tr><th>症狀</th><th>原因</th><th>處理方式</th></tr></thead>
+        <tbody id="tsBody"></tbody>
+      </table>
+    </section>
+
+    <section id="status">
+      <h2>8. 實測與驗證狀態</h2>
+      <div class="card">
+        <table>
+          <thead><tr><th>項目</th><th>環境</th><th>狀態</th></tr></thead>
+          <tbody>
+            <tr><td>33 個 Python 單元測試（含 <code>ResourceWarning</code> 嚴格模式）</td><td>Windows Python 3.11 + WSL Ubuntu Python 3.12</td><td><span class="pill pill-ok">L1 通過</span></td></tr>
+            <tr><td><code>validate_isaac_ros.py --plugin-dir --strict</code> 與兩個範本</td><td>Windows + WSL Ubuntu</td><td><span class="pill pill-ok">L0 通過（0 錯 0 警）</span></td></tr>
+            <tr><td><code>install.sh --target all</code> 與 <code>bridge_verification.sh</code></td><td>WSL Ubuntu 24.04 Bash</td><td><span class="pill pill-ok">已驗證</span></td></tr>
+            <tr><td>Antigravity <code>GetAllPlugins</code> 探索註冊</td><td>本機 Language Server</td><td><span class="pill pill-ok">已註冊</span></td></tr>
+            <tr><td>Isaac Sim 範本 / OmniGraph / <code>ros-bridge</code> 實機</td><td><code>robot-infra</code> GPU Pod</td><td><span class="pill pill-warn">待實機驗證（L2–L3）</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const root = document.documentElement;
+    document.getElementById('themeBtn').onclick = () => {
+      root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    };
+
+    function bindCopies() {
+      document.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.dataset.copy;
+          const text = id ? document.getElementById(id).textContent : btn.parentElement.querySelector('code').textContent;
+          navigator.clipboard.writeText(text).then(() => {
+            const old = btn.textContent; btn.textContent = '已複製';
+            setTimeout(() => btn.textContent = old, 1200);
+          });
+        };
+      });
+    }
+
+    const routes = [
+      { k: '環境檢查', s: 'robot-infra-ros-isaac', r: 'references/robot-infra-env.md', c: 'python3 plugins/robot-infra-ros-isaac/skills/robot-infra-ros-isaac/scripts/env_preflight.py --pretty' },
+      { k: '建立 Isaac Sim 場景', s: 'isaac-sim-workflow-qa', r: 'references/isaac-sim-kit110.md', c: 'launch-isaac-sim --headless --enable isaacsim.code_editor.python_server' },
+      { k: 'URDF / XACRO 匯入', s: 'isaac-sim-workflow-qa', r: 'references/isaac-sim-kit110.md', c: 'xacro robot.xacro > robot.urdf  # 或用 isaacsim.ros2.urdf 從執行中的 robot_state_publisher 匯入' },
+      { k: 'ROS 2 Bridge / /clock', s: 'ros2-bridge-ops', r: 'references/ros2-bridge-nav-moveit.md', c: 'ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim --headless' },
+      { k: '跨 Pod ros-bridge', s: 'ros2-bridge-ops', r: 'references/robot-infra-env.md', c: 'ros-bridge serve --allow "/chatter|/shared/.*"' },
+      { k: 'QoS / TF 除錯', s: 'ros2-bridge-ops', r: 'references/ros2-bridge-nav-moveit.md', c: 'python3 plugins/robot-infra-ros-isaac/skills/robot-infra-ros-isaac/scripts/ros2_live_probe.py qos-check --topic /scan' },
+      { k: '交付靜態與截圖 QA', s: 'isaac-sim-workflow-qa', r: 'references/troubleshooting-qa.md', c: 'python3 plugins/robot-infra-ros-isaac/skills/robot-infra-ros-isaac/scripts/validate_isaac_ros.py --script my_sim.py --image frame.png' },
+    ];
+    const rt = document.getElementById('routerTabs'), ro = document.getElementById('routerOutput');
+    function showRoute(i) {
+      rt.querySelectorAll('.tab-btn').forEach((b, idx) => b.classList.toggle('active', idx === i));
+      const x = routes[i];
+      ro.innerHTML = `<p><strong>Skill：</strong><code>${x.s}</code> &nbsp;|&nbsp; <strong>參考：</strong><code>${x.r}</code></p>` +
+        `<pre><code id="rCode">${x.c}</code><button class="copy-btn" data-copy="rCode" type="button">複製</button></pre>`;
+      bindCopies();
+    }
+    routes.forEach((x, i) => {
+      const b = document.createElement('button'); b.className = 'tab-btn'; b.textContent = x.k;
+      b.onclick = () => showRoute(i); rt.appendChild(b);
+    });
+    showRoute(0);
+
+    const installs = {
+      ws: { t: '本工作區已透過 <code>.agents/plugins.json</code> 自動載入，無需額外複製。', c: 'python plugins/robot-infra-ros-isaac/skills/robot-infra-ros-isaac/scripts/validate_isaac_ros.py --plugin-dir plugins/robot-infra-ros-isaac' },
+      bundle: { t: '純內網 <code>robot-infra</code> Pod 從 Docker Hub 提取離線壓縮包：', c: 'docker pull fritingo/robot-skill:v1-bundle\nCID=$(docker create fritingo/robot-skill:v1-bundle)\ndocker cp "${CID}:/opt/bundle/robot-skill-v1-bundle.zip" ./robot-skill-v1-bundle.zip\ndocker cp "${CID}:/opt/bundle/SHA256SUMS" ./SHA256SUMS\ndocker rm -f "$CID" >/dev/null\nsha256sum -c SHA256SUMS\nunzip robot-skill-v1-bundle.zip -d robot-skill && cd robot-skill && bash install.sh --target antigravity' },
+      global: { t: '安裝到個人全域 <code>~/.gemini/config/plugins/</code>（若工作區已載入同名外掛請擇一）：', c: '# Linux / robot-infra Pod\nbash install.sh --target antigravity\n\n# Windows PowerShell\npowershell -ExecutionPolicy Bypass -File install.ps1 -Target antigravity' },
+      other: { t: '僅安裝 3 個 Skills 到 Claude Code 或 Codex：', c: 'bash install.sh --target claude   # 或 --target codex / --target all' }
+    };
+    const it = document.getElementById('installTabs'), io = document.getElementById('installOutput');
+    function showInst(k) {
+      it.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.inst === k));
+      const x = installs[k];
+      io.innerHTML = `<p>${x.t}</p><pre><code id="iCode">${x.c}</code><button class="copy-btn" data-copy="iCode" type="button">複製</button></pre>`;
+      bindCopies();
+    }
+    it.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => showInst(b.dataset.inst));
+    showInst('ws');
+
+    const bTool = document.getElementById('bTool'), bFields = document.getElementById('bFields'), bCmd = document.getElementById('bCmd'), bNote = document.getElementById('bNote');
+    function renderBuilder() {
+      const t = bTool.value;
+      if (t === 'launch') {
+        bFields.innerHTML = `<label>模式</label><select id="lMode"><option value="headless">headless (--headless)</option><option value="gui">GUI</option><option value="server">Live Python Server</option><option value="python">Standalone --python</option></select>
+          <label style="margin-top:8px"><input type="checkbox" id="lRos" checked> 啟用 ROS 2 Bridge</label>
+          <label><input type="checkbox" id="lDry"> Dry-Run 預覽</label>`;
+        const upd = () => {
+          const m = document.getElementById('lMode').value, ros = document.getElementById('lRos').checked, dry = document.getElementById('lDry').checked;
+          const env = [ros ? 'ISAAC_ENABLE_ROS2_BRIDGE=1' : '', dry ? 'ISAAC_DRY_RUN=1' : ''].filter(Boolean).join(' ');
+          const args = m === 'headless' ? '--headless' : m === 'server' ? '--headless --enable isaacsim.code_editor.python_server' : m === 'python' ? '--python my_sim.py' : '';
+          bCmd.textContent = `${env ? env + ' ' : ''}launch-isaac-sim${args ? ' ' + args : ''}`;
+          bNote.textContent = '自動設定唯讀 PVC portable root、離線資產與 NVIDIA Vulkan ICD。';
+        };
+        bFields.querySelectorAll('select,input').forEach(el => el.onchange = upd); upd();
+      } else if (t === 'bridge') {
+        bFields.innerHTML = `<label>子指令</label><select id="rSub"><option value="serve">serve</option><option value="connect">connect</option><option value="hub">hub</option></select>
+          <label style="margin-top:8px">--allow REGEX</label><input type="text" id="rAllow" value="/chatter|/shared/.*">`;
+        const upd = () => {
+          const s = document.getElementById('rSub').value, a = document.getElementById('rAllow').value.trim();
+          const target = s === 'connect' ? ' wss://alice.selkies.local/zenoh -k' : '';
+          bCmd.textContent = `ros-bridge ${s}${target}${a ? ` --allow "${a}"` : ''}`;
+          bNote.textContent = '務必使用 --allow 限制橋接 topic，避免影像或點雲塞爆 Ingress。';
+        };
+        bFields.querySelectorAll('select,input').forEach(el => el.oninput = upd); upd();
+      } else if (t === 'probe') {
+        bFields.innerHTML = `<label>動作</label><select id="pSub"><option value="snapshot">snapshot</option><option value="clock-check">clock-check</option><option value="qos-check">qos-check --topic /scan</option><option value="safe-move">safe-move (--dry-run)</option></select>`;
+        const upd = () => {
+          const s = document.getElementById('pSub').value;
+          const base = 'python3 plugins/robot-infra-ros-isaac/skills/robot-infra-ros-isaac/scripts/ros2_live_probe.py';
+          bCmd.textContent = s === 'safe-move' ? `${base} safe-move --topic /cmd_vel --linear-x 0.2 --duration 2 --max-linear 0.5 --dry-run` : `${base} ${s}`;
+          bNote.textContent = '所有探測均有 5 秒逾時保護；實際移動前請先移除 --dry-run 並確認無外部實體機器人橋接。';
+        };
+        document.getElementById('pSub').onchange = upd; upd();
+      } else {
+        bFields.innerHTML = `<label>檢查目標</label><select id="vSub"><option value="plugin">外掛完整性 (--plugin-dir --strict)</option><option value="script">Python 模擬腳本 (--script)</option><option value="image">PNG 截圖非黑檢查 (--image)</option><option value="ws">ROS 2 工作區 (--ros-ws)</option></select>`;
+        const upd = () => {
+          const s = document.getElementById('vSub').value;
+          const base = 'python3 plugins/robot-infra-ros-isaac/skills/robot-infra-ros-isaac/scripts/validate_isaac_ros.py';
+          const map = { plugin: '--plugin-dir plugins/robot-infra-ros-isaac --strict', script: '--script my_sim.py', image: '--image frame.png', ws: '--ros-ws ~/ros2_ws' };
+          bCmd.textContent = `${base} ${map[s]}`;
+          bNote.textContent = '提供 L0–L1 靜態與像素檢查證據。';
+        };
+        document.getElementById('vSub').onchange = upd; upd();
+      }
+      bindCopies();
+    }
+    bTool.onchange = renderBuilder; renderBuilder();
+
+    const tsRows = [
+      ['Vulkan 未偵測到 NVIDIA 硬體渲染裝置', '取得純運算 MIG 或缺少 graphics capability', '需改用 +gfx MIG slice 且 NVIDIA_DRIVER_CAPABILITIES=all，勿只用 ISAAC_SKIP_PREFLIGHT=1 掩蓋'],
+      ['Read-only file system / portable.txt 警告', '直接寫入 /opt/isaac-sim 唯讀 PVC', '改用 launch-isaac-sim，或於獨立腳本傳入 --portable-root $ISAAC_KIT_PORTABLE_ROOT'],
+      ['/clock 不動 / ros2 topic list 看不到模擬 topic', 'Timeline 未播放、未開 bridge 或 DOMAIN_ID 不同', '按下 Play；設定 ISAAC_ENABLE_ROS2_BRIDGE=1；於啟動前 source ROS 環境（勿執行期改 LD_LIBRARY_PATH）'],
+      ['topic 存在但訂閱收不到資料', 'CycloneDDS QoS 不相容（BEST_EFFORT 對 RELIABLE）', '執行 ros2_live_probe.py qos-check --topic <T>，感測器改用 qos_profile_sensor_data'],
+      ['ros-bridge 回 401 或 TLS 失敗', '缺少 Basic Auth 或內網自簽憑證', '加上 -u user:pass（或 ROS_BRIDGE_AUTH）與 -k，並用 --allow 過濾 topic'],
+      ['SimulationApp.close() 卡死不會結束', 'carb.tasking 持有 GIL 死結', '在 close() 外層加上 SIGALRM watchdog（120 秒強制結束）'],
+      ['截圖全黑或過暗', '缺少燈光、未暖機或非 RTX 模式', '加入 DomeLight + DistantLight、RayTracedLighting、ACES op=4，暖機約 120 步'],
+      ['/dev/shm 滿了或異常崩潰', '殘留 /dev/shm/carb-* 檔案', '確認無執行中 kit/kit 後清理自己的 carb-* 暫存'],
+      ['colcon build 時桌面卡頓掉幀', '平行編譯吃滿 CPU 搶走 Selkies 編碼器資源', '保持 CMAKE_BUILD_PARALLEL_LEVEL=4 與 MAKEFLAGS=-j4'],
+    ];
+    const tsBody = document.getElementById('tsBody');
+    function renderTs(q) {
+      const ql = q.trim().toLowerCase();
+      tsBody.innerHTML = tsRows.filter(r => !ql || r.join(' ').toLowerCase().includes(ql))
+        .map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+    }
+    document.getElementById('tsSearch').oninput = e => renderTs(e.target.value);
+    renderTs('');
+  </script>
+</body>
+</html>

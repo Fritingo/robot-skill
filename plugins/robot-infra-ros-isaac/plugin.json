@@ -1,0 +1,18 @@
+{
+  "name": "robot-infra-ros-isaac",
+  "displayName": "Robot-Infra ROS 2 & Isaac Sim",
+  "version": "1.0.0",
+  "author": {
+    "name": "Fritingo",
+    "url": "https://github.com/Fritingo"
+  },
+  "homepage": "https://fritingo.github.io/robot-skill/",
+  "repository": "https://github.com/Fritingo/robot-skill",
+  "description": "Operate, author, debug, and validate ROS 2 Jazzy and NVIDIA Isaac Sim 6.x (Kit 110) workflows on air-gapped Fritingo/robot-infra Kubernetes RTX PRO 6000 MIG GPU platforms.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "檢查目前 robot-infra Pod 的 MIG +gfx、Vulkan、Isaac Sim RO PVC 與 ROS 2 CycloneDDS 環境",
+    "撰寫並驗證相容 robot-infra 唯讀 PVC 與離線資產的 Isaac Sim 6.2 + ROS 2 Jazzy OmniGraph Bridge 模擬腳本",
+    "診斷 Isaac Sim /clock、QoS 與跨 Pod ros-bridge 連線，並以安全限速驗證機器人移動"
+  ]
+}
