@@ -1,0 +1,18 @@
+{
+  "name": "robot-infra",
+  "displayName": "Robot-Infra (Isaac Sim 6.2 · ROS 2 · Blender)",
+  "version": "2.0.0",
+  "author": {
+    "name": "Fritingo",
+    "url": "https://github.com/Fritingo"
+  },
+  "homepage": "https://fritingo.github.io/robot-skill/",
+  "repository": "https://github.com/Fritingo/robot-skill",
+  "description": "Unified robotics infrastructure plugin for Fritingo/robot-infra v6 Dual-Flavor Pods: NVIDIA Isaac Sim 6.2 (Kit 110), ROS 2 Jazzy (FastDDS/CycloneDDS/Zenoh), and Blender 4.5 + MCP USD asset pipeline.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "檢查目前 robot-infra v6 Pod 的 MIG +gfx、Vulkan、Isaac Sim RO PVC、ROS 2 FastDDS 與 Blender-MCP 環境",
+    "使用 Isaac Sim 6.2 (Kit 110) 建立場景、導航/操作自主任務或 Replicator SDG 合成資料管線並驗證",
+    "診斷 ROS 2 Jazzy FastDDS/CycloneDDS/Zenoh、/clock 與跨 Pod ros-bridge 連線，並以安全限速驗證機器人移動"
+  ]
+}

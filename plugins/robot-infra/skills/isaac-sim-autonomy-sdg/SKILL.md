@@ -1,0 +1,59 @@
+---
+name: isaac-sim-autonomy-sdg
+description: >-
+  Configure Isaac Sim 6.x (Kit 110) sensors (RTX camera, LiDAR, IMU), Replicator synthetic data
+  generation (SDG), robot navigation, and manipulation/IK in the robot-infra Pod. Covers
+  sensor mounting, render products, Replicator RGB/depth annotators, BasicWriter, occupancy maps,
+  and motion generation. 中文觸發: 感測器、相機、光達、IMU、合成資料、Replicator、導航、機械臂運動規劃.
+  Not for basic scene/physics/rendering setup (use isaac-sim-scene-sim) or live ROS 2 graph ops
+  (use ros2-bridge-ops).
+---
+
+# Isaac Sim Autonomy, Sensors & SDG
+
+Prerequisites and Pod environment invariants are in
+[robot-infra-v6-env.md](../robot-infra-orchestrator/references/robot-infra-v6-env.md) and
+[troubleshooting-qa.md](../robot-infra-troubleshooting/references/troubleshooting-qa.md).
+
+## 1. Preflight
+
+```bash
+python3 ../robot-infra-orchestrator/scripts/env_preflight.py --pretty
+```
+
+Confirm `+gfx` MIG slice, NVIDIA Vulkan ICD, and `/opt/isaac-sim-assets` (or local USD assets).
+
+## 2. Sensors & Synthetic Data Generation (SDG)
+
+See [sensors-and-sdg.md](./references/sensors-and-sdg.md) for full patterns:
+- **Mount sensors under robot links** (`<link>/sensor_mount`), never at `/World` root if moving.
+- **RTX sensors** (Camera, RTX LiDAR) require a render product (`rep.create.render_product(...)`).
+- **Physics sensors** (IMU, Contact) require the timeline playing (`timeline.play()`).
+- **Replicator SDG**:
+  - Attach annotators (`rgb`, `distance_to_image_plane`, `bounding_box_2d_tight`) **before**
+    `rep.orchestrator.run()` / `rep.orchestrator.step()`.
+  - Isolate randomizers inside `with rep.new_layer():`.
+  - Sample from nominal values on every reset; never accumulate deltas.
+
+Template (read, copy, adapt; do not edit in place):
+- [headless_sdg_capture.py](./examples/headless_sdg_capture.py): RO-PVC-safe headless Replicator
+  RGB annotator capture with `DomeLight` + `DistantLight`, `RayTracedLighting` + ACES `op=4`,
+  and `SIGALRM` close guard.
+
+## 3. Navigation & Manipulation
+
+See [navigation-and-manipulation.md](./references/navigation-and-manipulation.md) for:
+- **Navigation**: Occupancy map generation, NavMesh / `navigation-primitives`, and `MobilityGen`
+  for mobile-robot trajectory/SDG data.
+- **Manipulation & IK**: `isaacsim.robot_motion.motion_generation` (Lula / RMPflow / Curobo) and
+  articulation joint-target control.
+
+## 4. QA Gate
+
+```bash
+python3 ../robot-infra-orchestrator/scripts/validate_isaac_ros.py --script my_sdg.py
+python3 ../robot-infra-orchestrator/scripts/validate_isaac_ros.py --image "$HOME/isaac_outputs/sdg_rgb.png"
+```
+
+Inspect captured RGB/depth outputs: verify non-black frames, non-zero depth, non-empty LiDAR
+point clouds, and valid IMU gravity vector before handoff.

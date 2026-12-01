@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Install the robot-infra-ros-isaac plugin/skills.
+  Install the robot-infra v2 plugin/skills.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install.ps1 -Target antigravity -DryRun
 #>
@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$pluginSrc = Join-Path $root 'plugins\robot-infra-ros-isaac'
+$pluginSrc = Join-Path $root 'plugins\robot-infra'
 if (-not (Test-Path (Join-Path $pluginSrc 'plugin.json'))) { throw "plugin not found: $pluginSrc" }
 $home_ = [Environment]::GetFolderPath('UserProfile')
 
@@ -22,7 +22,15 @@ function Copy-Dir([string]$src, [string]$dst) {
   Copy-Item -Recurse -Force $src $dst
 }
 function Install-Skills([string]$skillsRoot) {
-  foreach ($s in 'robot-infra-ros-isaac', 'isaac-sim-workflow-qa', 'ros2-bridge-ops') {
+  $skills = @(
+    'robot-infra-orchestrator',
+    'blender-mcp-usd',
+    'isaac-sim-scene-sim',
+    'isaac-sim-autonomy-sdg',
+    'ros2-isaac-bridge-ops',
+    'robot-infra-troubleshooting'
+  )
+  foreach ($s in $skills) {
     Copy-Dir (Join-Path $pluginSrc "skills\$s") (Join-Path $skillsRoot $s)
   }
 }
@@ -30,7 +38,13 @@ function Install-Skills([string]$skillsRoot) {
 if ($DryRun) { Write-Output '[dry-run] nothing will be written' }
 if ($Target -in 'antigravity', 'all') {
   Write-Output 'Antigravity plugin:'
-  Copy-Dir $pluginSrc (Join-Path $home_ '.gemini\config\plugins\robot-infra-ros-isaac')
+  Copy-Dir $pluginSrc (Join-Path $home_ '.gemini\config\plugins\robot-infra')
+  $legacyPlugin = Join-Path $home_ '.gemini\config\plugins\robot-infra-ros-isaac'
+  if (Test-Path $legacyPlugin) {
+    Write-Output "NOTE: Legacy plugin found at $legacyPlugin"
+    Write-Output "      You may remove it to avoid duplicate/stale skill definitions:"
+    Write-Output "      Remove-Item -Recurse -Force `"$legacyPlugin`""
+  }
 }
 if ($Target -in 'claude', 'all') {
   Write-Output 'Claude Code skills:'

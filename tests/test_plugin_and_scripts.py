@@ -1,6 +1,6 @@
-"""Unit tests for the robot-infra-ros-isaac plugin and its scripts (standard library only).
+"""Unit tests for the robot-infra v2.0.0 plugin and its scripts (standard library only).
 
-Run:  python -m unittest discover -s tests -v
+Run:  python3 -W error::ResourceWarning -m unittest discover -s tests -v
 """
 import contextlib
 import importlib.util
@@ -17,22 +17,23 @@ import zlib
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGIN = os.path.join(ROOT, "plugins", "robot-infra-ros-isaac")
-SCRIPTS = os.path.join(PLUGIN, "skills", "robot-infra-ros-isaac", "scripts")
-EXAMPLES = os.path.join(PLUGIN, "skills", "isaac-sim-workflow-qa", "examples")
+PLUGIN = os.path.join(ROOT, "plugins", "robot-infra")
+SKILLS = os.path.join(PLUGIN, "skills")
 
 
-def load(name):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPTS, name + ".py"))
+def load(skill, name):
+    path = os.path.join(SKILLS, skill, "scripts", name + ".py")
+    spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-validate = load("validate_isaac_ros")
-preflight = load("env_preflight")
-remote = load("isaac_remote_client")
-probe = load("ros2_live_probe")
+validate = load("robot-infra-orchestrator", "validate_isaac_ros")
+preflight = load("robot-infra-orchestrator", "env_preflight")
+remote = load("isaac-sim-scene-sim", "isaac_remote_client")
+blender = load("blender-mcp-usd", "blender_mcp_client")
+probe = load("ros2-isaac-bridge-ops", "ros2_live_probe")
 
 
 def call_main(mod, argv):
@@ -75,12 +76,39 @@ GOOD_HEAD = '''
 
 
 class PluginAndExamples(unittest.TestCase):
+    EXPECTED_SKILLS = (
+        "robot-infra-orchestrator",
+        "blender-mcp-usd",
+        "isaac-sim-scene-sim",
+        "isaac-sim-autonomy-sdg",
+        "ros2-isaac-bridge-ops",
+        "robot-infra-troubleshooting",
+    )
+
     def test_plugin_bundle_is_valid(self):
         self.assertEqual(validate.check_plugin(PLUGIN), [])
 
+    def test_all_six_skills_exist_and_sized(self):
+        for skill in self.EXPECTED_SKILLS:
+            p = os.path.join(SKILLS, skill, "SKILL.md")
+            self.assertTrue(os.path.isfile(p), f"Missing {p}")
+            with open(p, encoding="utf-8") as fh:
+                txt = fh.read()
+            self.assertTrue(txt.startswith("---\n"), f"{skill} missing frontmatter")
+            self.assertLessEqual(len(txt.splitlines()), 220, f"{skill} > 220 lines")
+            self.assertLessEqual(len(txt.encode("utf-8")), 12000, f"{skill} > 12000 bytes")
+
     def test_examples_clean(self):
-        for name in ("standalone_ros2_sim.py", "multi_robot_ros2_bridge.py"):
-            self.assertEqual(validate.check_script(os.path.join(EXAMPLES, name)), [], name)
+        for skill, name in (
+            ("isaac-sim-scene-sim", "standalone_ros2_sim.py"),
+            ("isaac-sim-autonomy-sdg", "headless_sdg_capture.py"),
+            ("ros2-isaac-bridge-ops", "multi_robot_ros2_bridge.py"),
+        ):
+            self.assertEqual(validate.check_script(os.path.join(SKILLS, skill, "examples", name)), [], name)
+        self.assertEqual(
+            validate.check_blender_script(os.path.join(SKILLS, "blender-mcp-usd", "examples", "build_2dof_arm_usd.py")),
+            [],
+        )
 
     def test_cli_exit_codes(self):
         rc, _ = call_main(validate, ["--plugin-dir", PLUGIN])
@@ -163,6 +191,28 @@ class ScriptChecks(unittest.TestCase):
 
     def test_syntax_error(self):
         self.assertIn("unreadable", codes(self.check("def (:\n"), "error"))
+
+    def test_blender_script_checks(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = write(os.path.join(d, "bad_blender.py"), '''
+                import bpy
+                P = "/home/dio/model.usd"
+                bpy.ops.wm.usd_export(filepath="/tmp/out.usd", export_materials=False)
+            ''')
+            f = validate.check_blender_script(bad)
+            self.assertIn("hardcoded-path", codes(f, "error"))
+            self.assertIn("blender-no-materials", codes(f))
+            self.assertIn("blender-no-apply-transform", codes(f))
+
+            good = write(os.path.join(d, "good_blender.py"), '''
+                import os
+                import bpy
+                bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+                bpy.ops.wm.usd_export(filepath=os.path.join("/tmp", "out.usd"), export_materials=True)
+            ''')
+            self.assertEqual(validate.check_blender_script(good), [])
+            rc, _ = call_main(validate, ["--blender-script", good, "--strict"])
+            self.assertEqual(rc, 0)
 
 
 class RosWorkspaceChecks(unittest.TestCase):
@@ -262,6 +312,35 @@ class Preflight(unittest.TestCase):
         self.assertFalse(preflight.vulkan_has_nvidia("deviceName = llvmpipe"))
         self.assertEqual(preflight.tier_for_mb(None), None)
 
+    def test_fastdds_default_blender_and_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "mnt/shared/isaac-sim-6.2/isaac-sim.sh"), "#!/bin/sh\n")
+            write(os.path.join(d, "etc/ros/fastdds.xml"), "<dds/>")
+            os.makedirs(os.path.join(d, "dev/shm"))
+            env = {
+                "HOME": d,
+                "ROS_DISTRO": "jazzy",
+                "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+                "FASTRTPS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds.xml",
+                "FASTDDS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds.xml",
+                "AMENT_PREFIX_PATH": "/opt/ros/jazzy",
+                "USER": "ubuntu",
+            }
+            r = preflight.collect_preflight(
+                env=env,
+                fs_root=d,
+                runner=lambda cmd, t: (0, "deviceName = NVIDIA RTX PRO 6000") if cmd[0] == "vulkaninfo" else (1, ""),
+                which=lambda t: f"/usr/bin/{t}" if t in ("blender", "blender-mcp-launch", "ros2") else None,
+                probe_remote=lambda h, p: p == 9876,
+            )
+        self.assertEqual(r["ros2"]["rmw"], "rmw_fastrtps_cpp")
+        self.assertTrue(r["ros2"]["fastdds_xml"])
+        self.assertTrue(r["storage"]["isaac_sim"]["exists"])
+        self.assertTrue(r["tools"]["blender"])
+        self.assertTrue(r["tools"]["blender-mcp-launch"])
+        self.assertTrue(r["blender_mcp"]["open"])
+        self.assertNotIn("no_fastdds_profile", {i["code"] for i in r["issues"]})
+
 
 class RemoteClient(unittest.TestCase):
     def test_rejects_non_loopback(self):
@@ -282,6 +361,15 @@ class RemoteClient(unittest.TestCase):
         self.assertIn("tl.play()", data["payload"])
         rc, out = call_main(remote, ["--dry-run", "health"])
         self.assertEqual(json.loads(json.loads(out)["payload"]), {"introspect": "status"})
+        for sub, args, needle in (
+            ("open-stage", ["--usd", "/tmp/scene.usd"], "open_stage"),
+            ("prim-info", ["--prim", "/World/Robot"], "/World/Robot"),
+            ("set-asset-root", ["--path", "/opt/isaac-sim-assets"], "asset_root"),
+            ("console-log", ["--lines", "20"], "20"),
+        ):
+            rc, out = call_main(remote, ["--dry-run", sub, *args])
+            self.assertEqual(rc, 0, sub)
+            self.assertIn(needle, json.loads(out)["payload"], sub)
 
     def test_round_trip(self):
         server = socket.socket()
@@ -321,6 +409,51 @@ class RemoteClient(unittest.TestCase):
         rc, out = call_main(remote, ["--port", str(port), "--timeout", "1", "health"])
         self.assertEqual(rc, 1)
         self.assertEqual(json.loads(out)["status"], "error")
+
+
+class BlenderMcpClient(unittest.TestCase):
+    def test_rejects_non_loopback(self):
+        rc, out = call_main(blender, ["--host", "10.1.2.3", "health"])
+        self.assertEqual(rc, 1)
+        self.assertIn("loopback", out.lower())
+
+    def test_dry_run_subcommands(self):
+        for sub, args in (
+            ("health", []),
+            ("scene-info", []),
+            ("exec", ["--code", "print(1)"]),
+            ("export-usd", ["--out", "/tmp/arm.usd"]),
+            ("run-headless", ["--script", "/tmp/build.py", "--blend", "/tmp/arm.blend"]),
+        ):
+            rc, out = call_main(blender, ["--dry-run", sub, *args])
+            self.assertEqual(rc, 0, sub)
+            data = json.loads(out)
+            self.assertTrue(data["dry_run"], sub)
+
+    def test_tcp_json_round_trip(self):
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        port = server.getsockname()[1]
+        seen = {}
+
+        def serve():
+            conn, _ = server.accept()
+            data = conn.recv(4096)
+            seen["req"] = json.loads(data.decode())
+            conn.sendall((json.dumps({"status": "success", "result": {"objects": []}}) + "\n").encode())
+            conn.close()
+
+        t = threading.Thread(target=serve)
+        t.start()
+        try:
+            rc, out = call_main(blender, ["--port", str(port), "--timeout", "5", "scene-info"])
+        finally:
+            t.join(5)
+            server.close()
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen["req"]["type"], "get_scene_info")
+        self.assertEqual(json.loads(out)["response"]["status"], "success")
 
 
 QOS_BAD = """Type: sensor_msgs/msg/LaserScan
@@ -421,6 +554,36 @@ class LiveProbe(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn(probe.ZERO_TWIST, json.loads(out)["commands"][0])
 
+    def test_joint_cmd_dry_run_and_external_bridge_refusal(self):
+        with mock.patch.dict(os.environ, {"STATE_DIR": os.path.join(tempfile.gettempdir(), "no-such-bridge-dir")}):
+            rc, out = call_main(probe, ["joint-cmd", "--names", "j1,j2", "--positions", "0.5,-0.5", "--dry-run"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertTrue(data["dry_run"])
+        self.assertIn("sensor_msgs/msg/JointState", data["commands"][0])
+
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "meta.env"), "MODE=connect\nTARGET=wss://peer/zenoh\nALLOW=/x\n")
+            write(os.path.join(d, "bridge.pid"), str(os.getpid()))
+            with mock.patch.dict(os.environ, {"STATE_DIR": d}):
+                rc, out = call_main(probe, ["joint-cmd", "--names", "j1", "--positions", "0.1", "--dry-run"])
+                self.assertEqual(rc, 1)
+                self.assertTrue(json.loads(out)["refused"])
+
+    def test_snapshot_includes_fastdds_env_keys(self):
+        with mock.patch.object(probe, "run_cmd", return_value=(0, "", False)), \
+                mock.patch.dict(os.environ, {
+                    "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+                    "FASTRTPS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds.xml",
+                    "FASTDDS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds.xml",
+                }):
+            rc, out = call_main(probe, ["snapshot"])
+        self.assertEqual(rc, 0)
+        env = json.loads(out)["env"]
+        self.assertEqual(env["RMW_IMPLEMENTATION"], "rmw_fastrtps_cpp")
+        self.assertEqual(env["FASTRTPS_DEFAULT_PROFILES_FILE"], "/etc/ros/fastdds.xml")
+        self.assertEqual(env["FASTDDS_DEFAULT_PROFILES_FILE"], "/etc/ros/fastdds.xml")
+
 
 class RepoHygieneAndDocs(unittest.TestCase):
     def test_lf_line_endings_on_scripts(self):
@@ -441,8 +604,10 @@ class RepoHygieneAndDocs(unittest.TestCase):
         p2 = os.path.join(ROOT, "docs", "index.html")
         self.assertTrue(os.path.isfile(p1))
         self.assertTrue(os.path.isfile(p2))
-        c1 = open(p1, encoding="utf-8").read()
-        c2 = open(p2, encoding="utf-8").read()
+        with open(p1, encoding="utf-8") as fh:
+            c1 = fh.read()
+        with open(p2, encoding="utf-8") as fh:
+            c2 = fh.read()
         self.assertEqual(c1, c2)
         self.assertIn("<!DOCTYPE html>", c1)
         self.assertNotIn("<script src=\"http", c1.lower())
@@ -456,7 +621,8 @@ class RepoHygieneAndDocs(unittest.TestCase):
             for f in files:
                 p = os.path.join(d, f)
                 try:
-                    txt = open(p, encoding="utf-8", errors="ignore").read()
+                    with open(p, encoding="utf-8", errors="ignore") as fh:
+                        txt = fh.read()
                 except OSError:
                     continue
                 if ("ghp" + "_") in txt:

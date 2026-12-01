@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the robot-infra-ros-isaac plugin/skills. Usage:
+# Install the robot-infra v2 plugin/skills. Usage:
 #   bash install.sh [--target antigravity|claude|codex|all] [--dry-run]
 set -euo pipefail
 
@@ -16,7 +16,7 @@ done
 case "$TARGET" in antigravity|claude|codex|all) ;; *) echo "invalid --target: $TARGET" >&2; exit 2 ;; esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_SRC="$ROOT/plugins/robot-infra-ros-isaac"
+PLUGIN_SRC="$ROOT/plugins/robot-infra"
 [[ -f "$PLUGIN_SRC/plugin.json" ]] || { echo "plugin not found: $PLUGIN_SRC" >&2; exit 1; }
 
 copy_dir() {  # src dst
@@ -28,7 +28,14 @@ copy_dir() {  # src dst
 }
 
 install_skills() {  # skills root
-  for s in robot-infra-ros-isaac isaac-sim-workflow-qa ros2-bridge-ops; do
+  for s in \
+    robot-infra-orchestrator \
+    blender-mcp-usd \
+    isaac-sim-scene-sim \
+    isaac-sim-autonomy-sdg \
+    ros2-isaac-bridge-ops \
+    robot-infra-troubleshooting
+  do
     copy_dir "$PLUGIN_SRC/skills/$s" "$1/$s"
   done
 }
@@ -36,7 +43,12 @@ install_skills() {  # skills root
 [[ "$DRY_RUN" == "1" ]] && echo "[dry-run] nothing will be written"
 if [[ "$TARGET" == "antigravity" || "$TARGET" == "all" ]]; then
   echo "Antigravity plugin:"
-  copy_dir "$PLUGIN_SRC" "$HOME/.gemini/config/plugins/robot-infra-ros-isaac"
+  copy_dir "$PLUGIN_SRC" "$HOME/.gemini/config/plugins/robot-infra"
+  if [[ -d "$HOME/.gemini/config/plugins/robot-infra-ros-isaac" ]]; then
+    echo "NOTE: Legacy plugin found at ~/.gemini/config/plugins/robot-infra-ros-isaac"
+    echo "      You may remove it to avoid duplicate/stale skill definitions:"
+    echo "      rm -rf ~/.gemini/config/plugins/robot-infra-ros-isaac"
+  fi
 fi
 if [[ "$TARGET" == "claude" || "$TARGET" == "all" ]]; then
   echo "Claude Code skills:"; install_skills "$HOME/.claude/skills"
