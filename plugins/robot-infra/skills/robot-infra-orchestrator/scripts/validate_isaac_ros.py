@@ -20,6 +20,7 @@ import os
 import re
 import struct
 import sys
+import xml.etree.ElementTree as ET
 import zlib
 
 SPIN_NAMES = {"spin", "spin_once", "spin_some", "spin_until_future_complete"}
@@ -201,6 +202,36 @@ def _qos_of(expr: ast.AST | None) -> tuple[str, str]:
     return rel, dur
 
 
+ROS_COMMON_PKGS = {
+    "rclpy", "std_msgs", "geometry_msgs", "sensor_msgs", "nav_msgs", "trajectory_msgs",
+    "control_msgs", "tf2_ros", "tf2_geometry_msgs", "cv_bridge", "image_transport",
+    "moveit_msgs", "launch", "launch_ros", "ament_index_python", "builtin_interfaces",
+    "diagnostic_msgs", "visualization_msgs", "action_msgs", "example_interfaces",
+}
+
+
+def _parse_package_xml(xml_path: str) -> tuple[str | None, set[str]]:
+    try:
+        root = ET.parse(xml_path).getroot()
+    except (OSError, ET.ParseError):
+        return None, set()
+    name_el = root.find("name")
+    pkg_name = name_el.text.strip() if name_el is not None and name_el.text else None
+    deps: set[str] = set()
+    for tag in ("depend", "exec_depend", "build_depend", "build_export_depend", "test_depend"):
+        for el in root.findall(tag):
+            if el.text and el.text.strip():
+                deps.add(el.text.strip())
+    return pkg_name, deps
+
+
+def _parse_console_scripts(setup_text: str) -> set[str]:
+    scripts: set[str] = set()
+    for m in re.finditer(r"['\"]([A-Za-z0-9_.\-]+)\s*=\s*[A-Za-z0-9_.\-]+:[A-Za-z0-9_]+['\"]", setup_text):
+        scripts.add(m.group(1))
+    return scripts
+
+
 def check_ros_ws(root: str) -> list[dict]:
     out: list[dict] = []
     pkgs = []
@@ -212,9 +243,12 @@ def check_ros_ws(root: str) -> list[dict]:
     pubs: dict[str, list[tuple]] = {}
     subs: dict[str, list[tuple]] = {}
     for pkg in pkgs:
+        pkg_name, pkg_deps = _parse_package_xml(os.path.join(pkg, "package.xml"))
         setup = os.path.join(pkg, "setup.py")
+        console_scripts: set[str] | None = None
         if os.path.isfile(setup):
             text = _read(setup)
+            console_scripts = _parse_console_scripts(text)
             for sub in ("launch", "config", "urdf", "params"):
                 if os.path.isdir(os.path.join(pkg, sub)) and not re.search(rf"['\"]{sub}['\"]|\b{sub}/|\b{sub}\b", text):
                     out.append(finding("error", "install-rules", setup, None,
@@ -227,12 +261,35 @@ def check_ros_ws(root: str) -> list[dict]:
                     if re.search(r"nav2|moveit|isaac|gazebo|\bsim", t, re.I) and "use_sim_time" not in t:
                         out.append(finding("warn", "use-sim-time", p, None,
                                            "launch file references simulation/Nav2/MoveIt but never sets use_sim_time."))
+                    if console_scripts is not None:
+                        try:
+                            ltree = ast.parse(t)
+                        except SyntaxError:
+                            ltree = None
+                        if ltree is not None:
+                            for n in ast.walk(ltree):
+                                if isinstance(n, ast.Call) and _call_name(n) == "Node":
+                                    exe_kw = next((k.value for k in n.keywords if k.arg == "executable"), None)
+                                    pkg_kw = next((k.value for k in n.keywords if k.arg == "package"), None)
+                                    node_pkg = pkg_kw.value if isinstance(pkg_kw, ast.Constant) and isinstance(pkg_kw.value, str) else None
+                                    if isinstance(exe_kw, ast.Constant) and isinstance(exe_kw.value, str):
+                                        if (node_pkg is None or node_pkg == pkg_name) and exe_kw.value not in console_scripts:
+                                            out.append(finding("warn", "missing-executable", p, n.lineno,
+                                                               f"launch Node references executable '{exe_kw.value}' not found in setup.py console_scripts."))
                 elif f.endswith(".py") and f != "setup.py":
                     try:
                         tree = ast.parse(_read(p))
                     except SyntaxError:
                         continue
                     for n in ast.walk(tree):
+                        if isinstance(n, (ast.Import, ast.ImportFrom)):
+                            mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else (
+                                [n.module.split(".")[0]] if n.module else []
+                            )
+                            for mod in mods:
+                                if mod in ROS_COMMON_PKGS and mod != pkg_name and mod not in pkg_deps:
+                                    out.append(finding("warn", "undeclared-ros-dep", p, n.lineno,
+                                                       f"imports '{mod}' which is not declared in package.xml."))
                         if isinstance(n, ast.Call) and _call_name(n) in ("create_publisher", "create_subscription"):
                             is_pub = _call_name(n) == "create_publisher"
                             topic_i, qos_i = (1, 2) if is_pub else (1, 3)
@@ -326,12 +383,20 @@ def decode_png(path: str) -> dict:
             "mean_rgb": round(total / count, 2) if count else 0.0, "max_rgb": mx}
 
 
-def check_image(path: str) -> list[dict]:
+def check_image(path: str, mode: str = "render") -> list[dict]:
     try:
         st = decode_png(path)
     except (OSError, ValueError, zlib.error) as exc:
         return [finding("error", "image-unreadable", path, None, str(exc))]
     out = [finding("info", "image-stats", path, None, json.dumps(st))]
+    if mode == "ui":
+        if st["max_rgb"] == 0 or st["mean_rgb"] <= 5:
+            out.append(finding("error", "image-black", path, None,
+                               f"UI frame is black (mean RGB {st['mean_rgb']}, max {st['max_rgb']})."))
+        elif st["size_kb"] < 30:
+            out.append(finding("warn", "image-small", path, None,
+                               f"UI file is {st['size_kb']} KB (< 30 KB); may be blank."))
+        return out
     if st["max_rgb"] == 0 or st["mean_rgb"] <= 20:
         out.append(finding("error", "image-black", path, None,
                            f"frame is black or too dark (mean RGB {st['mean_rgb']}, max {st['max_rgb']}); "
@@ -342,6 +407,60 @@ def check_image(path: str) -> list[dict]:
         if st["size_kb"] < 150:
             out.append(finding("warn", "image-small", path, None,
                                f"file is {st['size_kb']} KB (< 150 KB); may be flat or low-energy."))
+    return out
+
+
+def _find_repo_root(start_dir: str) -> str:
+    cur = os.path.abspath(start_dir)
+    while True:
+        if os.path.exists(os.path.join(cur, ".git")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return os.path.abspath(start_dir)
+        cur = parent
+
+
+def check_report(path: str) -> list[dict]:
+    out: list[dict] = []
+    try:
+        text = _read(path)
+    except OSError as exc:
+        return [finding("error", "unreadable", path, None, f"cannot read report: {exc}")]
+
+    abs_report = os.path.abspath(path)
+    report_dir = os.path.dirname(abs_report)
+    repo_root = _find_repo_root(report_dir)
+
+    secret_pat = r"ghp" + r"_[A-Za-z0-9]{20,}|github" + r"_pat_[A-Za-z0-9_]+|BEGIN [A-Z ]*PRIVATE KEY"
+    if re.search(secret_pat, text):
+        out.append(finding("error", "report-secret-leak", path, None, "potential secret/token/private key detected."))
+    if HOME_PATH.search(text) or re.search(r"docker\s+exec\s+-u\s+dio\b", text):
+        out.append(finding("warn", "report-hardcoded-path", path, None,
+                           "hardcoded host home path or user-specific docker exec; parameterize with $USER / $REPO."))
+
+    link_re = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
+    for m in link_re.finditer(text):
+        target = m.group(1)
+        if re.match(r"^(?:https?|mailto|file|sidecar):", target) or target.startswith("#"):
+            continue
+        resolved = os.path.abspath(os.path.join(report_dir, target))
+        if os.path.commonpath([repo_root, resolved]) != repo_root:
+            out.append(finding("error", "report-link-escape", path, None,
+                               f"link '{target}' escapes repository root ({repo_root})."))
+            continue
+        if not os.path.exists(resolved):
+            out.append(finding("error", "report-broken-link", path, None,
+                               f"link '{target}' does not resolve to an existing file."))
+            continue
+        if os.path.isfile(resolved):
+            sz = os.path.getsize(resolved)
+            if sz > 20 * 1024 * 1024:
+                out.append(finding("error", "report-media-too-large", path, None,
+                                   f"linked file '{target}' is {round(sz / (1024 * 1024), 2)} MB (> 20 MB GitHub limit)."))
+            elif target.lower().endswith(".gif") and sz > int(3.5 * 1024 * 1024):
+                out.append(finding("warn", "report-gif-heavy", path, None,
+                                   f"GIF '{target}' is {round(sz / (1024 * 1024), 2)} MB (> 3.5 MB); optimize palette/fps."))
     return out
 
 
@@ -470,11 +589,15 @@ def check_blender_script(path: str) -> list[dict]:
     has_transform_apply = any(
         isinstance(n, ast.Call) and _call_name(n) == "transform_apply" for n in ast.walk(tree)
     )
+    has_collision_proxy = "COL_Collision" in src or bool(re.search(r"collision", src, re.I))
     for n in ast.walk(tree):
         if isinstance(n, ast.Call) and _call_name(n) == "usd_export":
             if not has_transform_apply:
                 out.append(finding("warn", "blender-no-apply-transform", path, n.lineno,
                                    "usd_export called without transform_apply; apply transforms before export."))
+            if not has_collision_proxy:
+                out.append(finding("warn", "blender-no-collision-proxy", path, n.lineno,
+                                   "usd_export called without COL_Collision or collision proxy hint."))
             for kw in n.keywords:
                 if kw.arg == "export_materials" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
                     out.append(finding("warn", "blender-no-materials", path, n.lineno,
@@ -498,13 +621,18 @@ def main(argv: list[str] | None = None) -> int:
                     help="Blender bpy Python script to check (repeatable)")
     ap.add_argument("--ros-ws", metavar="DIR", help="ROS 2 workspace or package directory")
     ap.add_argument("--image", metavar="PNG", help="rendered PNG to inspect")
+    ap.add_argument("--image-mode", choices=("render", "ui"), default="render",
+                    help="image threshold profile: render (3D RTX/Blender) or ui (dark terminal/RViz2)")
+    ap.add_argument("--report", action="append", default=[], metavar="FILE.md",
+                    help="Markdown report to audit for broken/escaping links, media size, and secrets")
     ap.add_argument("--plugin-dir", metavar="DIR", help="Antigravity plugin directory")
     ap.add_argument("--json", action="store_true", help="JSON output")
     ap.add_argument("--strict", action="store_true", help="treat warnings as failures")
     a = ap.parse_args(argv)
-    if not (a.script or a.blender_script or a.ros_ws or a.image or a.plugin_dir):
+    if not (a.script or a.blender_script or a.ros_ws or a.image or a.report or a.plugin_dir):
         ap.print_usage(sys.stderr)
-        print("error: choose at least one of --script/--blender-script/--ros-ws/--image/--plugin-dir", file=sys.stderr)
+        print("error: choose at least one of --script/--blender-script/--ros-ws/--image/--report/--plugin-dir",
+              file=sys.stderr)
         return 2
     results: list[dict] = []
     for s in a.script:
@@ -527,7 +655,12 @@ def main(argv: list[str] | None = None) -> int:
     if a.ros_ws:
         results += check_ros_ws(a.ros_ws)
     if a.image:
-        results += check_image(a.image)
+        results += check_image(a.image, mode=a.image_mode)
+    for rp in a.report:
+        if not os.path.isfile(rp):
+            print(f"error: not a file: {rp}", file=sys.stderr)
+            return 2
+        results += check_report(rp)
     if a.plugin_dir:
         results += check_plugin(a.plugin_dir)
     errors = sum(1 for r in results if r["severity"] == "error")

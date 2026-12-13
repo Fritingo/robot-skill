@@ -1,20 +1,31 @@
-# Robot-Infra v6 Troubleshooting Q&A
+# Robot-Infra Troubleshooting Q&A (`minimal` Multi-Tenant Air-Gap)
 
-## GPU, MIG & Vulkan
-- **`vulkaninfo --summary` has no NVIDIA device**: The Pod lacks a `+gfx` MIG slice or `NVIDIA_DRIVER_CAPABILITIES=all`. Do not bypass with `ISAAC_SKIP_PREFLIGHT=1` for rendering workloads.
-- **Swapchain / black frame**: Ensure `SimulationApp({"headless": ..., "width": 1280, "height": 720})` sets explicit `width` and `height`, and the scene has lighting (`DomeLight` + `DistantLight`).
+## 1. MIG +gfx & Vulkan
+- **Symptom**: `vulkaninfo --summary` shows `llvmpipe` or no NVIDIA device.
+- **Fix**: Ensure Pod requested a `+gfx` MIG slice and `NVIDIA_DRIVER_CAPABILITIES=all`. Never bypass with `ISAAC_SKIP_PREFLIGHT=1` for GUI/rendering.
 
-## Isaac Sim 6.2 (Kit 110) & Read-Only PVCs
-- **`kit/portable.txt` / RO PVC write failure**: `/opt/isaac-sim` (or `/mnt/shared/isaac-sim-6.2`) is read-only. Always use `launch-isaac-sim` or pass `--portable-root $ISAAC_KIT_PORTABLE_ROOT`.
-- **`ModuleNotFoundError: omni.isaac.*`**: Kit 110 uses `isaacsim.*` namespaces. Update imports and OmniGraph node types (`isaacsim.ros2.bridge.*`).
-- **`/dev/shm` full or stale `carb-*` files**: Check `df -h /dev/shm`. If no `kit/kit` process is running, remove your own stale `/dev/shm/carb-*` files.
+## 2. Isaac Sim 6.2 Read-Only PVC & Kit 110
+- **Symptom**: `PermissionError` writing to `/opt/isaac-sim/kit/...` or `kit/portable.txt` warning.
+- **Fix**: Always launch via `launch-isaac-sim` (passes `--portable-root $ISAAC_KIT_PORTABLE_ROOT` and writable `~/.isaac-sim-6.2`).
+- **Symptom**: Kit hangs on startup or `/dev/shm` full.
+- **Fix**: Run `pgrep -af kit/kit` to confirm no Kit process is running, then remove your own stale `/dev/shm/carb-*` files.
 
-## ROS 2 Jazzy & DDS
-- **FastDDS (v6 default)**: `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml`.
-- **CycloneDDS**: `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp`, `CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml`.
-- **Zenoh**: `RMW_IMPLEMENTATION=rmw_zenoh_cpp`, check `zenoh-bridge-ros2dds` and `ZENOH_ROUTER_CHECK_ATTEMPTS=5`.
-- **Cross-Pod**: Use `ros-bridge` (Zenoh WebSocket) instead of DDS multicast.
+## 3. Selkies `LD_PRELOAD` Interposers
+- **Symptom**: Isaac Sim or Blender segfaults or fails to initialize GL/Vulkan under Selkies.
+- **Fix**: Ensure `SELKIES_ENABLE_INTERPOSERS=false` and `LD_PRELOAD` does not contain Selkies interposer libraries.
 
-## Blender 4.5 & MCP
-- **Port `127.0.0.1:9876` not listening**: Run `blender-mcp-launch` and confirm `mcp-for-blender` is installed.
-- **Wrong scale or missing materials in Isaac Sim**: Set `scene.unit_settings.scale_length = 1.0` (meters), call `bpy.ops.object.transform_apply(...)`, and keep `export_materials=True` in `bpy.ops.wm.usd_export(...)`.
+## 4. ROS 2 Jazzy FastDDS (`SUBNET` + `fastdds-localhost.xml`)
+- **Symptom**: Nodes fail to discover each other, or FastDDS fails with SHM/multicast errors.
+- **Fix**: Confirm `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, and both `FASTRTPS_DEFAULT_PROFILES_FILE` and `FASTDDS_DEFAULT_PROFILES_FILE` point to `/etc/ros/fastdds-localhost.xml` (127.0.0.1 UDPv4-only without SHM). Do not use legacy `LOCALHOST` or `/etc/ros/fastdds.xml`.
+
+## 5. Rootless Docker / Podman (`mig-podman`)
+- **Symptom**: `Cannot connect to the Docker daemon` or container `/dev/shm` OOM.
+- **Fix**: Check `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`. Use `mig-podman` which configures `--user 0:0`, `--shm-size=2g`, and `overlay` with `vfs` fallback.
+
+## 6. Air-Gap & Multi-Tenant Security
+- **Symptom**: `env_preflight.py` warns `k8s_sa_token_present`, or asset download fails.
+- **Fix**: Set `automountServiceAccountToken: false` in the Pod/Chart. Never use `s3://` or `omniverse://` URLs; use `/opt/isaac-sim-assets` (`ISAACSIM_ASSET_ROOT`).
+
+## 7. Blender 4.5 + MCP (`127.0.0.1:9876`)
+- **Symptom**: Port `9876` closed or `validate_isaac_ros.py --blender-script` warns `blender-no-collision-proxy`.
+- **Fix**: Launch via `blender-mcp-launch`. Add `COL_Collision` / collision proxy meshes, call `transform_apply`, set `scale_length = 1.0`, and keep `export_materials=True`.

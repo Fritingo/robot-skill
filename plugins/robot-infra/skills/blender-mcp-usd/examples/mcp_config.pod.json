@@ -1,11 +1,28 @@
 {
   "mcpServers": {
-    "blender": {
-      "command": "uvx",
-      "args": ["blender-mcp"],
+    "blender-in-pod": {
+      "command": "npx",
+      "args": ["-y", "mcp-for-blender"],
       "env": {
         "BLENDER_HOST": "127.0.0.1",
-        "BLENDER_PORT": "9876"
+        "BLENDER_PORT": "9876",
+        "BLENDER_MCP_PTH": "blender_mcp.pth"
+      }
+    },
+    "blender-docker-exec": {
+      "command": "docker",
+      "args": [
+        "exec",
+        "-i",
+        "robot-infra-pod",
+        "npx",
+        "-y",
+        "mcp-for-blender"
+      ],
+      "env": {
+        "BLENDER_HOST": "127.0.0.1",
+        "BLENDER_PORT": "9876",
+        "BLENDER_MCP_PTH": "blender_mcp.pth"
       }
     }
   }

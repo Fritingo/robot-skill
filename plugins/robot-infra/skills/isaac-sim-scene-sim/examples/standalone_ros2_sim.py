@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Standalone Isaac Sim 6.x + ROS 2 Jazzy template for the robot-infra Pod.
 
-Run with:  launch-isaac-sim --python standalone_ros2_sim.py --steps 600 --capture-frame
-Prerequisites: shared Isaac PVC mounted (read-only), `source /opt/ros/jazzy/setup.bash` done before
-launch (launch-isaac-sim does this when no ROS env is loaded).
+Run with:  ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim --python standalone_ros2_sim.py --steps 600 --capture-frame
+Prerequisites: shared Isaac PVC mounted (read-only). `ISAAC_ENABLE_ROS2_BRIDGE=1` strips
+`/opt/ros/*` from `LD_LIBRARY_PATH`/`AMENT_PREFIX_PATH` to prevent Jazzy ABI clashes while keeping
+`FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` and
+`ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`.
 
 What it does: starts SimulationApp first (read-only-PVC safe), builds a PhysicsScene, a ground, one
 falling rigid sphere and lights, creates a play-gated ROS 2 clock publisher, plays, then optionally

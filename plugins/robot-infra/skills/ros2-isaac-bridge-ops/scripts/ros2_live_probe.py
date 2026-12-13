@@ -23,10 +23,9 @@ import time
 
 MAX_DURATION_S = 10.0
 ZERO_TWIST = "{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}"
-RUN_ENV_KEYS = ["ROS_DISTRO", "ROS_DOMAIN_ID", "RMW_IMPLEMENTATION", "CYCLONEDDS_URI",
-                "FASTRTPS_DEFAULT_PROFILES_FILE", "FASTDDS_DEFAULT_PROFILES_FILE",
-                "ROS_AUTOMATIC_DISCOVERY_RANGE", "ROS_LOCALHOST_ONLY",
-                "ROS_BRIDGE_HUB_ENDPOINT", "ROS_BRIDGE_HUB_WSS_URL"]
+RUN_ENV_KEYS = ["ROS_DISTRO", "ROS_DOMAIN_ID", "RMW_IMPLEMENTATION",
+                "ROS_AUTOMATIC_DISCOVERY_RANGE", "FASTRTPS_DEFAULT_PROFILES_FILE",
+                "FASTDDS_DEFAULT_PROFILES_FILE", "DOCKER_HOST", "AMENT_PREFIX_PATH"]
 
 
 def run_cmd(cmd: list[str], timeout: float) -> tuple[int, str, bool]:
@@ -270,6 +269,19 @@ def cmd_joint_cmd(a) -> tuple[dict, int]:
     return {**plan, "ok": rc == 0, "timed_out": to, "output": out[:300]}, 0 if rc == 0 else 1
 
 
+def cmd_param_provenance(a) -> tuple[dict, int]:
+    cmd = ["ros2", "param", "list", a.node]
+    env_info = {k: os.environ.get(k) for k in RUN_ENV_KEYS}
+    ament_paths = [p for p in (os.environ.get("AMENT_PREFIX_PATH") or "").split(":") if p]
+    plan = {"node": a.node, "env": env_info, "ament_prefixes": ament_paths, "commands": [cmd]}
+    if a.dry_run:
+        return {"dry_run": True, **plan}, 0
+    rc, out, to = run_cmd(cmd, a.timeout)
+    params = [ln.strip() for ln in out.splitlines() if ln.strip()] if rc == 0 else []
+    return {**plan, "ok": rc == 0, "timed_out": to, "param_count": len(params),
+            "params": params[:50], "output": out[:300] if rc != 0 else ""}, 0 if rc == 0 else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Bounded ROS 2 probes (JSON).")
     ap.add_argument("--timeout", type=float, default=5.0, help="per-command timeout in seconds (default 5)")
@@ -305,11 +317,15 @@ def build_parser() -> argparse.ArgumentParser:
     j.add_argument("--max-abs-pos", type=float, default=3.14159)
     j.add_argument("--dry-run", action="store_true")
     j.add_argument("--allow-bridged-actuation", action="store_true")
+    pp = sub.add_parser("param-provenance")
+    pp.add_argument("--node", required=True, help="target ROS 2 node name")
+    pp.add_argument("--dry-run", action="store_true")
     return ap
 
 
 HANDLERS = {"snapshot": cmd_snapshot, "clock-check": cmd_clock, "qos-check": cmd_qos, "echo": cmd_echo,
-            "tf-check": cmd_tf, "stop": cmd_stop, "safe-move": cmd_safe_move, "joint-cmd": cmd_joint_cmd}
+            "tf-check": cmd_tf, "stop": cmd_stop, "safe-move": cmd_safe_move, "joint-cmd": cmd_joint_cmd,
+            "param-provenance": cmd_param_provenance}
 
 
 def main(argv: list[str] | None = None) -> int:

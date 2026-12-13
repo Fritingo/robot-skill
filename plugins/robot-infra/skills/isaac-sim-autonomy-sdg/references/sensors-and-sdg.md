@@ -29,3 +29,10 @@ Rules:
 - Sample from nominal values on each reset; never apply incremental offsets.
 - For disk output, use `rep.WriterRegistry.get("BasicWriter")` initialized with `output_dir` and
   `rgb=True` (and `distance_to_image_plane=True` if depth is needed).
+
+## 3. Air-Gap & VLM Captioning Constraints
+
+- **Offline Assets**: Use `sharedIsaacAssetsPvc` mounted at `/opt/isaac-sim-assets` (`ISAACSIM_ASSET_ROOT`);
+  never use `s3://` or `omniverse://` URIs in air-gapped Pods.
+- **VLM Scene Captioning**: `vlm-scene-captioning` (from `IsaacSim/main`) requires an internal/local
+  VLM endpoint in air-gapped environments; external cloud VLM APIs are unreachable.

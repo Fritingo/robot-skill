@@ -21,18 +21,29 @@ import sys
 from typing import Callable, Mapping
 
 TOOLS = [
-    "launch-isaac-sim", "mig-podman", "ros-bridge", "supervisorctl", "ros2", "colcon",
-    "nvidia-smi", "vulkaninfo", "websocat", "zenoh-bridge-ros2dds",
+    "launch-isaac-sim", "mig-podman", "docker", "podman-prune-safe", "browser",
+    "supervisorctl", "ros2", "colcon", "nvidia-smi", "vulkaninfo", "websocat",
     "blender", "blender-mcp-launch", "mcp-for-blender", "node", "uv", "uvx",
 ]
 ISAAC_RO = "/opt/isaac-sim"
 ISAAC_RO_FALLBACK = "/mnt/shared/isaac-sim-6.2"
 ASSETS_RO = "/opt/isaac-sim-assets"
 ASSETS_RO_FALLBACK = "/mnt/shared/isaac-sim-assets"
-FASTDDS_XML = "/etc/ros/fastdds.xml"
+FASTDDS_LOCALHOST_XML = "/etc/ros/fastdds-localhost.xml"
+LEGACY_FASTDDS_XML = "/etc/ros/fastdds.xml"
 CYCLONE_XML = "/etc/ros/cyclonedds.xml"
+K8S_SA_TOKEN = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 REMOTE_PORT = 8226
 BLENDER_MCP_PORT = 9876
+SERVICE_PORTS = {
+    "isaac_remote": 8226,
+    "blender_mcp": 9876,
+    "selkies": 8080,
+    "ssh": 2222,
+    "ssh_ws": 2223,
+    "xrdp": 3389,
+    "xrdp_ws": 3390,
+}
 
 Runner = Callable[[list[str], float], tuple[int, str]]
 
@@ -120,17 +131,41 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
         user = env.get("USER", "unknown")
     uid = os.getuid() if hasattr(os, "getuid") else None
     pod = tools["launch-isaac-sim"] or os.path.isdir(_p(fs_root, ISAAC_RO)) or os.path.isdir(_p(fs_root, ISAAC_RO_FALLBACK))
+    docker_host = env.get("DOCKER_HOST")
+    podman_sock_path = f"/run/user/{uid}/podman.sock" if uid is not None else None
+    if docker_host and docker_host.startswith("unix://"):
+        podman_sock_path = docker_host[len("unix://"):]
+    podman_sock_exists = bool(podman_sock_path and os.path.exists(_p(fs_root, podman_sock_path)))
+    ld_preload = env.get("LD_PRELOAD", "")
+    selkies_interposers = env.get("SELKIES_ENABLE_INTERPOSERS")
+    sa_token_present = os.path.exists(_p(fs_root, K8S_SA_TOKEN))
     environment = {
         "platform": platform.platform(), "user": user, "uid": uid,
         "wayland_display": env.get("WAYLAND_DISPLAY"),
         "display": env.get("DISPLAY"),
         "cmake_parallel": env.get("CMAKE_BUILD_PARALLEL_LEVEL"), "makeflags": env.get("MAKEFLAGS"),
-        "buildah_isolation": env.get("BUILDAH_ISOLATION"), "is_robot_infra_pod": bool(pod),
+        "buildah_isolation": env.get("BUILDAH_ISOLATION"),
+        "docker_host": docker_host,
+        "podman_sock": podman_sock_path,
+        "podman_sock_exists": podman_sock_exists,
+        "selkies_enable_interposers": selkies_interposers,
+        "sa_token_present": sa_token_present,
+        "is_robot_infra_pod": bool(pod),
     }
     if not pod:
         issue("warn", "not_robot_infra_pod",
               "launch-isaac-sim and /opt/isaac-sim not found; this does not look like a robot-infra Pod.",
               "Run inside the Pod (ssh over Ingress or the Selkies terminal), or treat results as partial.")
+    if sa_token_present:
+        issue("warn", "k8s_sa_token_present",
+              f"{K8S_SA_TOKEN} is mounted; multi-tenant pods should set automountServiceAccountToken: false.",
+              "Set automountServiceAccountToken: false in the Pod/Chart security context.")
+    if "selkies" in ld_preload.lower() or "interposer" in ld_preload.lower() or (
+        selkies_interposers is not None and selkies_interposers.lower() in ("true", "1", "yes")
+    ):
+        issue("warn", "selkies_interposers_enabled",
+              "Selkies LD_PRELOAD interposers appear enabled; this can break Isaac Sim / Blender.",
+              "Set SELKIES_ENABLE_INTERPOSERS=false and unset Selkies LD_PRELOAD interposers.")
 
     # --- GPU ---------------------------------------------------------------------------------
     gpu: dict = {"nvidia_smi": tools["nvidia-smi"]}
@@ -209,10 +244,16 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
                         bridge_meta[k] = v
         except OSError:
             pass
+    fastrtps_file = env.get("FASTRTPS_DEFAULT_PROFILES_FILE")
+    fastdds_file = env.get("FASTDDS_DEFAULT_PROFILES_FILE")
+    legacy_fastdds_present = os.path.isfile(_p(fs_root, LEGACY_FASTDDS_XML))
     ros2 = {
         "ros_distro": env.get("ROS_DISTRO"), "rmw": env.get("RMW_IMPLEMENTATION"),
         "discovery_range": env.get("ROS_AUTOMATIC_DISCOVERY_RANGE"),
-        "fastdds_xml": os.path.isfile(_p(fs_root, FASTDDS_XML)),
+        "fastdds_localhost_xml": os.path.isfile(_p(fs_root, FASTDDS_LOCALHOST_XML)),
+        "legacy_fastdds_xml": legacy_fastdds_present,
+        "fastrtps_default_profiles_file": fastrtps_file,
+        "fastdds_default_profiles_file": fastdds_file,
         "cyclonedds_uri": env.get("CYCLONEDDS_URI"),
         "cyclonedds_xml": os.path.isfile(_p(fs_root, CYCLONE_XML)),
         "ros_domain_id": env.get("ROS_DOMAIN_ID"),
@@ -228,10 +269,22 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
               "Do not mix distros with Isaac's bundled libs.")
     if pod and ros2["rmw"] not in (None, "rmw_fastrtps_cpp", "rmw_cyclonedds_cpp", "rmw_zenoh_cpp"):
         issue("warn", "unexpected_rmw", f"RMW_IMPLEMENTATION={ros2['rmw']}.",
-              "robot-infra v6 defaults to rmw_fastrtps_cpp (or rmw_cyclonedds_cpp / rmw_zenoh_cpp).")
-    if pod and ros2["rmw"] in (None, "rmw_fastrtps_cpp") and not ros2["fastdds_xml"]:
-        issue("warn", "no_fastdds_xml", f"{FASTDDS_XML} not found.",
-              "Image config missing; FastDDS may use multicast on a pod NIC.")
+              "robot-infra defaults to rmw_fastrtps_cpp (or rmw_cyclonedds_cpp / rmw_zenoh_cpp).")
+    if ros2["discovery_range"] == "LOCALHOST":
+        issue("warn", "legacy_discovery_localhost",
+              "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST is legacy; minimal Pod uses SUBNET with fastdds-localhost.xml.",
+              "Set ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET.")
+    elif pod and ros2["discovery_range"] not in (None, "SUBNET"):
+        issue("warn", "unexpected_discovery_range",
+              f"ROS_AUTOMATIC_DISCOVERY_RANGE={ros2['discovery_range']}; expected SUBNET.",
+              "Set ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET.")
+    if legacy_fastdds_present or fastrtps_file == LEGACY_FASTDDS_XML or fastdds_file == LEGACY_FASTDDS_XML:
+        issue("warn", "legacy_fastdds_xml",
+              f"Legacy {LEGACY_FASTDDS_XML} detected; use {FASTDDS_LOCALHOST_XML} (127.0.0.1 UDPv4-only without SHM).",
+              f"Point FASTRTPS_DEFAULT_PROFILES_FILE and FASTDDS_DEFAULT_PROFILES_FILE to {FASTDDS_LOCALHOST_XML}.")
+    if pod and ros2["rmw"] in (None, "rmw_fastrtps_cpp") and not ros2["fastdds_localhost_xml"]:
+        issue("warn", "no_fastdds_localhost_xml", f"{FASTDDS_LOCALHOST_XML} not found.",
+              "Image config missing; FastDDS may use multicast or SHM on a pod NIC.")
     if pod and ros2["rmw"] == "rmw_cyclonedds_cpp" and not ros2["cyclonedds_xml"]:
         issue("warn", "no_cyclone_xml", f"{CYCLONE_XML} not found.",
               "Image config missing; DDS may use multicast on a pod NIC.")
@@ -245,8 +298,10 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
         issue("warn", "bridge_active_peer", f"ros-bridge is in {mode} mode (target {bridge_meta.get('TARGET', '?')}).",
               "Command topics may reach another Pod or robot; check ALLOW before any motion.")
 
-    remote_open = probe_remote("127.0.0.1", REMOTE_PORT)
-    blender_mcp_open = probe_remote("127.0.0.1", BLENDER_MCP_PORT)
+    ports = {name: {"host": "127.0.0.1", "port": port, "open": probe_remote("127.0.0.1", port)}
+             for name, port in SERVICE_PORTS.items()}
+    remote_open = ports["isaac_remote"]["open"]
+    blender_mcp_open = ports["blender_mcp"]["open"]
     if remote_open:
         actions.append("python3 isaac_remote_client.py health")
     elif pod:
@@ -258,6 +313,7 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
     elif pod:
         actions.append("ISAAC_SKIP_PREFLIGHT=1 ISAAC_DRY_RUN=1 launch-isaac-sim --headless")
     return {"environment": environment, "tools": tools, "gpu": gpu, "storage": storage, "ros2": ros2,
+            "ports": ports,
             "isaac_remote": {"host": "127.0.0.1", "port": REMOTE_PORT, "open": remote_open},
             "blender_mcp": {"host": "127.0.0.1", "port": BLENDER_MCP_PORT, "open": blender_mcp_open},
             "issues": issues, "next_actions": actions}

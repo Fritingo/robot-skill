@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>robot-skill v2.0.0 — Blender 4.5 + Isaac Sim 6.2 + ROS 2 Jazzy</title>
+  <title>robot-skill v3.0.0 — Blender 4.5 + Isaac Sim + ROS 2 Jazzy + MoveIt 2</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -119,15 +119,15 @@
   <header>
     <div class="container">
       <div class="badge-row">
-        <span class="badge">v2.0.0</span>
+        <span class="badge">v3.0.0</span>
         <span class="badge">Fritingo/robot-infra v6</span>
         <span class="badge">Isaac Sim 6.2</span>
         <span class="badge">ROS 2 Jazzy</span>
         <span class="badge">Blender 4.5 + MCP</span>
         <span class="badge">Air-Gapped Single HTML</span>
       </div>
-      <h1>robot-skill v2.0.0 互動技術手冊</h1>
-      <p class="subtitle">針對 Fritingo/robot-infra v6（Dual-Flavor、Fast DDS 預設、mig-podman、ros-bridge）設計的 6 技能與 44 項 Isaac Sim 6.2 能力矩陣。</p>
+      <h1>robot-skill v3.0.0 互動技術手冊</h1>
+      <p class="subtitle">針對 Fritingo/robot-infra（minimal 多租戶氣隙架構、FastDDS 127.0.0.1 UDPv4-only、Rootless Docker --network=host、MoveIt 2）設計的 6 技能與 Isaac Sim 能力矩陣。</p>
     </div>
   </header>
 
@@ -143,7 +143,7 @@
 
   <main class="container">
     <section id="arch">
-      <h2>v2.0.0 架構總覽</h2>
+      <h2>v3.0.0 多租戶氣隙架構總覽</h2>
       <div class="grid">
         <div class="card">
           <h3>plugins/robot-infra</h3>
@@ -151,7 +151,7 @@
         </div>
         <div class="card">
           <h3>Dual-Flavor &amp; Fast DDS</h3>
-          <p>對齊 <code>Fritingo/robot-infra</code> v6：預設 Fast DDS、<code>mig-podman</code> GPU 隔離、<code>ros-bridge</code> 跨 Pod 通訊與唯讀 PVC。</p>
+          <p>對齊 <code>Fritingo/robot-infra</code> <code>minimal</code>：FastDDS（<code>rmw_fastrtps_cpp</code>、<code>SUBNET</code>、<code>/etc/ros/fastdds-localhost.xml</code>）、Outer↔Inner Rootless Docker（<code>--network=host</code>）、每租戶 <code>ROS_DOMAIN_ID</code> + K8s <code>NetworkPolicy</code> 與 MoveIt 2 預裝。</p>
         </div>
         <div class="card">
           <h3>Blender 4.5 + MCP</h3>
@@ -223,10 +223,10 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target antigravity</pre>
         </div>
         <div class="card copy-wrap">
           <h3>離線 Docker Bundle（v2）</h3>
-          <button class="copy-btn" data-copy="docker pull fritingo/robot-skill:v2-bundle&#10;CID=$(docker create fritingo/robot-skill:v2-bundle)&#10;docker cp &quot;${CID}:/opt/bundle/robot-skill-v2-bundle.zip&quot; ./robot-skill-v2-bundle.zip&#10;docker rm -f &quot;$CID&quot; >/dev/null">複製</button>
-          <pre>docker pull fritingo/robot-skill:v2-bundle
-CID=$(docker create fritingo/robot-skill:v2-bundle)
-docker cp "${CID}:/opt/bundle/robot-skill-v2-bundle.zip" ./robot-skill-v2-bundle.zip
+          <button class="copy-btn" data-copy="docker pull fritingo/robot-skill:v3-bundle&#10;CID=$(docker create fritingo/robot-skill:v3-bundle)&#10;docker cp &quot;${CID}:/opt/bundle/robot-skill-v3-bundle.zip&quot; ./robot-skill-v3-bundle.zip&#10;docker rm -f &quot;$CID&quot; >/dev/null">複製</button>
+          <pre>docker pull fritingo/robot-skill:v3-bundle
+CID=$(docker create fritingo/robot-skill:v3-bundle)
+docker cp "${CID}:/opt/bundle/robot-skill-v3-bundle.zip" ./robot-skill-v3-bundle.zip
 docker rm -f "$CID" >/dev/null</pre>
         </div>
         <div class="card copy-wrap">
@@ -240,14 +240,14 @@ python3 plugins/robot-infra/skills/robot-infra-orchestrator/scripts/validate_isa
   </main>
 
   <footer>
-    Fritingo/robot-skill v2.0.0 · 單檔純 HTML（零外部 CDN 依賴，支援完全離線環境）
+    Fritingo/robot-skill v3.0.0 · 單檔純 HTML（零外部 CDN 依賴，支援完全離線環境）
   </footer>
 
   <script>
     const SKILLS = [
       {
         id: "robot-infra-orchestrator",
-        summary: "總控路由與 robot-infra v6 執行環境事實（Dual-Flavor、Fast DDS 預設、mig-podman、ros-bridge、唯讀 PVC、L0–L6 驗證階梯）。",
+        summary: "總控路由與 robot-infra 多租戶氣隙環境事實（FastDDS 127.0.0.1 UDPv4-only、SUBNET、Rootless Docker --network=host、K8s NetworkPolicy + ROS_DOMAIN_ID、L0–L6 驗證階梯）。",
         triggers: ["總控路由", "環境檢查", "L0-L6 驗證", "Dual-Flavor"],
         outputs: ["決策路由建議", "環境事實核對", "驗證階梯報告"]
       },
@@ -288,7 +288,7 @@ python3 plugins/robot-infra/skills/robot-infra-orchestrator/scripts/validate_isa
       { skill: "blender-mcp-usd", items: ["blender-mcp-modeling", "usd-stage-hierarchy", "usd-units-axis", "usd-collision-mesh", "usd-materials-pbr", "usd-variant-sets", "asset-export-qa"] },
       { skill: "isaac-sim-scene-sim", items: ["urdf-importer", "mjcf-importer", "physx-rigid-body", "physx-articulation", "camera-sensor", "lidar-rtx", "imu-contact-sensor", "lighting-dome", "physics-scene-tuning"] },
       { skill: "isaac-sim-autonomy-sdg", items: ["replicator-core", "replicator-randomizer", "replicator-writers", "semantic-segmentation", "bounding-box-2d-3d", "depth-normals", "nav2-sim-integration", "motion-generation-lula"] },
-      { skill: "ros2-isaac-bridge-ops", items: ["ros2-bridge-extension", "play-gated-action-graph", "ros2-clock-tf", "ros2-camera-lidar-pub", "ros2-joint-states", "ros2-twist-bounded-ctrl", "fastdds-default-profile", "ros-bridge-cross-pod"] },
+      { skill: "ros2-isaac-bridge-ops", items: ["ros2-bridge-extension", "play-gated-action-graph", "ros2-clock-tf", "ros2-camera-lidar-pub", "ros2-joint-states", "ros2-twist-bounded-ctrl", "fastdds-default-profile", "moveit2-param-provenance"] },
       { skill: "robot-infra-troubleshooting", items: ["gpu-mig-gfx-check", "dds-discovery-debug", "qos-mismatch-audit", "usd-broken-refs", "headless-vulkan-gl-debug"] }
     ];
 

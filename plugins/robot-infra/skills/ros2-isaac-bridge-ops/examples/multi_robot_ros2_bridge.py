@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Example OmniGraph ROS 2 bridge setup for multi-robot namespaces in Isaac Sim 6.0.
+"""Example OmniGraph ROS 2 bridge setup for multi-robot namespaces in Isaac Sim.
 
 Demonstrates per-robot namespace isolation (/robot_1, /robot_2) for /clock, /tf,
-/odom, and /cmd_vel without topic collisions.
+/odom, and /cmd_vel on FastDDS (rmw_fastrtps_cpp, SUBNET, 127.0.0.1 UDPv4-only)
+without topic collisions.
 """
 from __future__ import annotations
 

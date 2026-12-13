@@ -21,7 +21,9 @@ Prerequisites and Pod environment invariants are in
 python3 ../robot-infra-orchestrator/scripts/env_preflight.py --pretty
 ```
 
-Confirm `+gfx` MIG slice, NVIDIA Vulkan ICD, and `/opt/isaac-sim-assets` (or local USD assets).
+Confirm `+gfx` MIG slice, NVIDIA Vulkan ICD, and `sharedIsaacAssetsPvc` at `/opt/isaac-sim-assets`
+(`ISAACSIM_ASSET_ROOT`); in air-gap, never use `s3://` or `omniverse://`, and point any VLM
+captioning (`vlm-scene-captioning`) at an internal/local VLM endpoint.
 
 ## 2. Sensors & Synthetic Data Generation (SDG)
 

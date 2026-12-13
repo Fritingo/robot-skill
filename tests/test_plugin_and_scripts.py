@@ -199,14 +199,22 @@ class ScriptChecks(unittest.TestCase):
                 P = "/home/dio/model.usd"
                 bpy.ops.wm.usd_export(filepath="/tmp/out.usd", export_materials=False)
             ''')
+            bad = write(os.path.join(d, "bad_blender.py"), '''
+                import bpy
+                bpy.ops.wm.usd_export(filepath="/home/dio/out.usd", export_materials=False)
+                bpy.context.scene.unit_settings.scale_length = 0.01
+            ''')
             f = validate.check_blender_script(bad)
             self.assertIn("hardcoded-path", codes(f, "error"))
             self.assertIn("blender-no-materials", codes(f))
             self.assertIn("blender-no-apply-transform", codes(f))
+            self.assertIn("blender-no-collision-proxy", codes(f))
+            self.assertIn("blender-non-meter", codes(f))
 
             good = write(os.path.join(d, "good_blender.py"), '''
                 import os
                 import bpy
+                # COL_Collision proxy
                 bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
                 bpy.ops.wm.usd_export(filepath=os.path.join("/tmp", "out.usd"), export_materials=True)
             ''')
@@ -277,6 +285,8 @@ class Preflight(unittest.TestCase):
                     return 0, vulkan
                 return 1, ""
 
+            os.makedirs(os.path.join(d, "etc/ros"), exist_ok=True)
+            write(os.path.join(d, "etc/ros/fastdds-localhost.xml"), "<profiles/>")
             env = {"HOME": d, "ROS_DISTRO": "jazzy", "RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp",
                    "ROS_DOMAIN_ID": "11", "AMENT_PREFIX_PATH": "/opt/ros/jazzy", "USER": "ubuntu",
                    "STATE_DIR": os.path.join(d, "nobridge")}
@@ -317,12 +327,15 @@ class Preflight(unittest.TestCase):
             write(os.path.join(d, "mnt/shared/isaac-sim-6.2/isaac-sim.sh"), "#!/bin/sh\n")
             write(os.path.join(d, "etc/ros/fastdds.xml"), "<dds/>")
             os.makedirs(os.path.join(d, "dev/shm"))
+            os.makedirs(os.path.join(d, "etc/ros"), exist_ok=True)
+            write(os.path.join(d, "etc/ros/fastdds-localhost.xml"), "<profiles/>")
             env = {
                 "HOME": d,
                 "ROS_DISTRO": "jazzy",
                 "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
                 "FASTRTPS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds.xml",
-                "FASTDDS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds.xml",
+                "FASTDDS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds-localhost.xml",
+                "ROS_AUTOMATIC_DISCOVERY_RANGE": "SUBNET",
                 "AMENT_PREFIX_PATH": "/opt/ros/jazzy",
                 "USER": "ubuntu",
             }
@@ -334,12 +347,45 @@ class Preflight(unittest.TestCase):
                 probe_remote=lambda h, p: p == 9876,
             )
         self.assertEqual(r["ros2"]["rmw"], "rmw_fastrtps_cpp")
-        self.assertTrue(r["ros2"]["fastdds_xml"])
+        self.assertEqual(r["ros2"]["fastdds_default_profiles_file"], "/etc/ros/fastdds-localhost.xml")
+        self.assertTrue(r["ros2"]["fastdds_localhost_xml"])
+        self.assertEqual(r["ros2"]["discovery_range"], "SUBNET")
         self.assertTrue(r["storage"]["isaac_sim"]["exists"])
         self.assertTrue(r["tools"]["blender"])
         self.assertTrue(r["tools"]["blender-mcp-launch"])
         self.assertTrue(r["blender_mcp"]["open"])
         self.assertNotIn("no_fastdds_profile", {i["code"] for i in r["issues"]})
+
+    def test_v3_security_and_fastdds_warnings(self):
+        with tempfile.TemporaryDirectory() as d:
+            sa_dir = os.path.join(d, "var/run/secrets/kubernetes.io/serviceaccount")
+            os.makedirs(sa_dir, exist_ok=True)
+            write(os.path.join(sa_dir, "token"), "fake-sa-token")
+            os.makedirs(os.path.join(d, "etc/ros"), exist_ok=True)
+            write(os.path.join(d, "etc/ros/fastdds.xml"), "<profiles/>")
+            os.makedirs(os.path.join(d, "etc/ros"), exist_ok=True)
+            write(os.path.join(d, "etc/ros/fastdds-localhost.xml"), "<profiles/>")
+            env = {
+                "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+                "FASTDDS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds.xml",
+                "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+                "SELKIES_ENABLE_INTERPOSERS": "1",
+                "LD_PRELOAD": "/usr/lib/selkies_joystick_interposer.so",
+            }
+            r = preflight.collect_preflight(
+                env=env,
+                fs_root=d,
+                runner=lambda cmd, t: (0, "deviceName = NVIDIA RTX PRO 6000") if cmd[0] == "vulkaninfo" else (1, ""),
+                which=lambda t: None,
+                probe_remote=lambda h, p: p in (8226, 9876),
+            )
+        issue_codes = {i["code"] for i in r["issues"]}
+        self.assertIn("legacy_fastdds_xml", issue_codes)
+        self.assertIn("legacy_discovery_localhost", issue_codes)
+        self.assertIn("selkies_interposers_enabled", issue_codes)
+        self.assertIn("k8s_sa_token_present", issue_codes)
+        self.assertTrue(r["isaac_remote"]["open"])
+        self.assertTrue(r["blender_mcp"]["open"])
 
 
 class RemoteClient(unittest.TestCase):
@@ -632,3 +678,53 @@ class RepoHygieneAndDocs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _load_val():
+    import importlib.util
+    p = os.path.join(PLUGIN, "skills/robot-infra-orchestrator/scripts/validate_isaac_ros.py")
+    spec = importlib.util.spec_from_file_location("validate_isaac_ros_v310", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class V310ProductionGates(unittest.TestCase):
+    def test_image_mode_ui_vs_render(self) -> None:
+        import struct, zlib
+        val = _load_val()
+        with tempfile.TemporaryDirectory() as td:
+            png = os.path.join(td, "dark_ui.png")
+            # 16x16 dark UI frame (RGB=15,15,15) -> fails render, passes ui
+            row = b"\x00" + (b"\x0f\x0f\x0f" * 16)
+            ihdr = struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0)
+            idat = zlib.compress(row * 16)
+            def chunk(t: bytes, b: bytes) -> bytes:
+                return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xFFFFFFFF)
+            with open(png, "wb") as fh:
+                fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+            self.assertEqual(val.check_image(png, mode="render")[1]["code"], "image-black")
+            ui_codes = [f["code"] for f in val.check_image(png, mode="ui")]
+            self.assertNotIn("image-black", ui_codes)
+
+    def test_report_gate_catches_escape_and_broken_links(self) -> None:
+        val = _load_val()
+        with tempfile.TemporaryDirectory() as td:
+            os.makedirs(os.path.join(td, ".git"))
+            os.makedirs(os.path.join(td, "doc"))
+            rep = os.path.join(td, "doc", "rep.md")
+            with open(rep, "w", encoding="utf-8") as fh:
+                fh.write("[escape](../../outside.py)\n[missing](nope.png)\n")
+            codes = {f["code"] for f in val.check_report(rep)}
+            self.assertIn("report-link-escape", codes)
+            self.assertIn("report-broken-link", codes)
+
+    def test_blender_audit_code_and_bridge_script(self) -> None:
+        with open(os.path.join(PLUGIN, "skills/blender-mcp-usd/scripts/blender_mcp_client.py"), encoding="utf-8") as fh:
+            bmc = fh.read()
+        self.assertIn("detached_links", bmc)
+        self.assertIn("recommended_camera_distance_m", bmc)
+        self.assertIn("ensure_lookup_table", bmc)
+        with open(os.path.join(PLUGIN, "skills/ros2-isaac-bridge-ops/examples/bridge_verification.sh"), encoding="utf-8") as fh:
+            bvs = fh.read()
+        self.assertNotIn("{{.ServerVersion}}", bvs)

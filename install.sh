@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the robot-infra v2 plugin/skills. Usage:
+# Install the robot-infra v3 plugin/skills. Usage:
 #   bash install.sh [--target antigravity|claude|codex|all] [--dry-run]
 set -euo pipefail
 

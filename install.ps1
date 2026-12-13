@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Install the robot-infra v2 plugin/skills.
+  Install the robot-infra v3 plugin/skills.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install.ps1 -Target antigravity -DryRun
 #>

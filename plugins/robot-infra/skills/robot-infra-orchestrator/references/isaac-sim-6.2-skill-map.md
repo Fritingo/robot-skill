@@ -1,12 +1,14 @@
-# Isaac Sim 6.2 (`release/6.2`) Skill Map
+# Isaac Sim 6.2 Skill Map (`main` 42 Skills / `release/6.2` 44 Skills)
 
-Mapping of the 44 upstream Isaac Sim 6.2 skills across 12 categories to `robot-infra` v2 skills:
+Mapping of upstream NVIDIA Isaac Sim skills across 12 categories to `robot-infra` v3 skills.
+Note: `isaac-sim-web-viewer` and `physx-to-newton-conversion` were removed on `main` (42 public skills) vs `release/6.2` (44 skills).
 
 ## `robot-infra-orchestrator`
-- `isaac-sim-orchestrator`, `isaac-sim-workflow`, `isaac-sim-validator`, `meta-skills`, `skill-distillation`, `isaac-sim-installation`, `isaac-sim-migration`, `isaac-sim-remote`, `isaac-sim-web-viewer`, `profile-isaac-sim`, `validation-diff-gifs`
+- `isaac-sim-orchestrator`, `isaac-sim-workflow`, `isaac-sim-validator`, `meta-skills`, `skill-distillation`, `isaac-sim-installation`, `isaac-sim-migration`, `isaac-sim-remote`, `profile-isaac-sim`, `validation-diff-gifs`
+- (`release/6.2` only: `isaac-sim-web-viewer`)
 
 ## `isaac-sim-scene-sim`
-- **Assets & USD**: `isaac-sim-assets`, `urdf-mjcf-to-usd-conversion`, `physx-to-newton-conversion`, `usd-articulation`, `spatial-reasoning`, `usd-pipeline`, `usd-composition-architecture`
+- **Assets & USD**: `isaac-sim-assets`, `urdf-mjcf-to-usd-conversion`, `usd-articulation`, `spatial-reasoning`, `usd-pipeline`, `usd-composition-architecture` (`release/6.2` only: `physx-to-newton-conversion`)
 - **Physics & Sensors**: `physics-simulation`, `isaac-sim-sensor`, `isaac-camera`
 - **Rendering**: `isaac-sim-rendering`, `isaac-sim-headless-deployment`
 

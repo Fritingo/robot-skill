@@ -1,16 +1,20 @@
-# Robot-Infra v6 Dual-Flavor Environment Reference
+# Robot-Infra `minimal` Multi-Tenant Air-Gap Environment Reference
 
-Ground truth from `/home/dio/Documents/robot-infra` (`config/99-robotics-env.sh`, `scripts/`).
+Ground truth from `/home/dio/Documents/robot-infra` (`SPEC.md`, `config/99-robotics-env.sh`, `config/fastdds-localhost.xml`, `scripts/launch-isaac-sim`, `scripts/mig-podman`, `charts/robot-infra/values.yaml`).
 
-## ROS 2 Jazzy & DDS
+## Image & Multi-Tenant Security
+- **Image**: `docker.io/fritingo/robot-infra:minimal` (single-image, zero sidecars).
+- **Pod Security**: `automountServiceAccountToken: false` (no `/var/run/secrets/kubernetes.io/serviceaccount/token`), `runAsUser: 1000`, `privileged: false`, optional `NetworkPolicy` default-deny Ingress/Egress.
+- **Shared Memory**: `/dev/shm` memory-backed `emptyDir` (`shmSizeLimit: 8Gi` default).
+
+## ROS 2 Jazzy & FastDDS
 - `ROS_DISTRO=jazzy`
 - `ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}`
 - `RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}`
-- `ROS_AUTOMATIC_DISCOVERY_RANGE=${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}`
-- `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml` (and `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml`)
-- `CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml`
-- `ZENOH_ROUTER_CHECK_ATTEMPTS=5`
-- `ZENOH_CONFIG_OVERRIDE=transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456`
+- `ROS_AUTOMATIC_DISCOVERY_RANGE=${ROS_AUTOMATIC_DISCOVERY_RANGE:-SUBNET}`
+- `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml`
+- `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml`
+- `/etc/ros/fastdds-localhost.xml` enforces strict `127.0.0.1` UDPv4-only **WITHOUT SHM** (`useBuiltinTransports=false`).
 - `CMAKE_BUILD_PARALLEL_LEVEL=4`, `MAKEFLAGS=-j4`
 
 ## Isaac Sim 6.2 (Kit 110)
@@ -23,6 +27,6 @@ Ground truth from `/home/dio/Documents/robot-infra` (`config/99-robotics-env.sh`
 ## Blender 4.5 + MCP
 - **Launcher**: `blender-mcp-launch` starts Blender 4.5 with `mcp-for-blender` listening on `127.0.0.1:9876`.
 
-## Containers & Display
-- **Container runtime**: `mig-podman` (rootless Podman, `BUILDAH_ISOLATION=chroot`, CDI GPU passthrough).
-- **Display**: Selkies dual-stack (`WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY` auto-detected in `99-robotics-env.sh`).
+## Rootless Docker / Podman (`mig-podman`) & Display
+- **Container runtime**: `mig-podman` (rootless Podman, `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`, `--user 0:0`, `--shm-size=2g`, `overlay` with `vfs` fallback, CDI GPU passthrough).
+- **Display**: Selkies (`8080`, `SELKIES_ENABLE_INTERPOSERS=false` — no Selkies `LD_PRELOAD` interposers), XRDP (`3389` / WS `3390`), SSH (`2222` / WS `2223`), built-in `browser` (Epiphany).

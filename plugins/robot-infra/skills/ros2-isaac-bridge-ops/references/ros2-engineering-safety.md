@@ -1,92 +1,78 @@
-# ROS 2 engineering, motion safety, evidence
+# ROS 2 Engineering, Motion Safety, and Evidence (`ros2-engineering-skills` v1.11.0)
 
-## Code hygiene (rclpy / ament_python)
+## 7-clause operating contract
 
-- `setup.py` `data_files` must install every `launch/`, `config/`, `urdf/` directory the package uses;
-  `package.xml` must declare every imported ROS package. A missing install rule works in source and
-  fails after `colcon build`.
+1. **Scope before action:** preserve user changes; reviews stay read-only; leave `SKILL_RUNS_LOG` unset for read-only work.
+2. **Resolve the environment when relevant:** inspect active `ROS_DISTRO`, `ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`, and `AMENT_PREFIX_PATH`.
+3. **Diagnose before changing:** prefer read-only checks (`snapshot`, `clock-check`, `qos-check`, `param-provenance`).
+4. **Validate gates, not only outcomes:** never relax a gate because a run failed; record provenance.
+5. **Change and verify:** match checks to risk; missing deps, cancelled commands, or partial output are not passes.
+6. **Resolve engineering uncertainty:** separate code changes, measurements, and operator decisions with a bounded next test.
+7. **Separate permission from proof:** authorization, execution authority, technical readiness, and observed evidence are distinct.
+
+## Static workspace, launch, and QoS audit rules
+
+- `setup.py` `data_files` must install every `launch/`, `config/`, `urdf/` directory; `package.xml` must declare every imported ROS package.
 - Console script names must match launch `Node(executable=...)`; entry points must resolve.
-- Do not wait synchronously inside callbacks. `rclpy.spin*`, `spin_until_future_complete` and
-  `future.result()` in a subscription, timer or service callback block the executor. Use async calls,
-  a separate callback group, and a `MultiThreadedExecutor` with enough workers when a wait is needed.
-- Give every publisher and subscription an explicit QoS argument; match QoS to the data (sensor data
-  BEST_EFFORT, state RELIABLE, latched config TRANSIENT_LOCAL on both ends).
+- **Callback waits & `rclpy.Future.result()` nuance:** do not wait synchronously inside callbacks (`rclpy.spin*`, `spin_until_future_complete`, or `future.result()` in a subscription/timer/service callback blocks the executor). Do not call `rclpy.Future.result()` a blocking wait; verify the actual client-library API and use async callbacks or a separate callback group with `MultiThreadedExecutor`.
+- Give every publisher and subscription an explicit QoS argument (`BEST_EFFORT` for sensors, `RELIABLE` for state, `TRANSIENT_LOCAL` on both ends for latched config).
 - Launch files must forward `use_sim_time` into every node and included launch.
-- Lifecycle: choose it from resource ownership and supervision, not by default. A destructor is not a
-  crash-safety mechanism. If motion is possible require a downstream command timeout and an independent
-  stop path.
+- Lifecycle: choose from resource ownership and supervision, not by default. A destructor is not a crash-safety mechanism.
 
-## Message semantics
+## Gate provenance
 
-- `LaserScan.ranges`: values can be `inf` or `NaN`; honor `range_min`/`range_max` before use.
-- `Imu`/`Odometry` covariance: first element `-1` means "not provided", not a number.
-- `Image.step` includes row padding. Check `header.frame_id`, stamp, and units (SI) before use.
-- `JointState`: match by name, never by index; order can differ between publishers.
-- `Quaternion` order in ROS is `x, y, z, w`; Isaac Lab APIs use `w, x, y, z`. Convert explicitly.
+Treat thresholds, latches, and readiness flags as engineering decisions with provenance:
+
+```text
+Gate:
+Purpose:
+Source:
+Measured quantity:
+Measurement uncertainty:
+System/error-budget relationship:
+Clear or transition condition:
+Change owner / version:
+```
+
+| Gate class | Typical source | Default treatment |
+|---|---|---|
+| External hard requirement | Vendor limit, interface contract, regulation | Do not change without authoritative source |
+| Safety requirement | Hazard analysis, safety architecture | Change only with hazard review & regression evidence |
+| Operational limit | Measured platform performance + margin | Recalculate from evidence when envelope changes |
+| Diagnostic heuristic | Internal warning threshold | Useful evidence, not a safety limit |
+| Commissioning threshold | Initial bringup acceptance rule | Record scope, uncertainty, and retirement rule |
+| Legacy/unknown | Unexplained constant | Find provenance before treating as authoritative |
 
 ## Runtime provenance
 
-Source YAML is not proof of loaded parameters. Resolve the installed prefix (`ros2 pkg prefix`,
-`AMENT_PREFIX_PATH`), launch overrides, live values (`ros2 param get`) and the owning process. A TF tree
-that connects is not proof of fresh data or a single broadcaster; check `tf2_echo` age and
-`ros2 topic info -v /tf` publisher count. Do not scan the whole repo or run unrelated commands because
-ROS is mentioned.
+Source YAML is not proof of loaded parameters. Resolve:
+- Installed prefix (`ros2 pkg prefix`, `AMENT_PREFIX_PATH`)
+- Active env (`ROS_DISTRO`, `ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`, `ROS_AUTOMATIC_DISCOVERY_RANGE`, `FASTRTPS_DEFAULT_PROFILES_FILE`)
+- Live values (`ros2_live_probe.py param-provenance --node <node>` or `ros2 param get`)
+- Owning process and TF broadcaster count (`ros2 topic info -v /tf`)
 
-## Live operations: resolve, act, verify
+## Multi-tenant air-gap NetworkPolicy boundaries
 
-1. Resolve names and types from the graph (`ros2_live_probe.py snapshot`); use discovered names verbatim.
-   Check `--help` of a tool before using a flag; never invent flags.
-2. Act with the narrowest command. Each probe is bounded by a timeout so nothing blocks forever.
-3. Verify the effect (odometry changed, `/clock` advanced, TF fresh). Report one line.
+- Each tenant pod is isolated by Kubernetes `NetworkPolicy` and a dedicated `ROS_DOMAIN_ID`, with FastDDS restricted to `127.0.0.1` UDPv4-only (`/etc/ros/fastdds-localhost.xml`).
+- External bridges or non-local actuation paths cross a trust boundary: `safe-move` and `joint-cmd` refuse while an external bridge is active unless `--allow-bridged-actuation` is passed with explicit operator authorization.
 
-### Bounded motion
+## Verification levels (L0–L6)
 
-- Check the message structure first (`geometry_msgs/msg/Twist`). Clamp speeds to the robot's safety
-  limits (`safe-move --max-linear`, `--max-angular`); keep durations short (<= 10 s here).
-- Every motion sequence ends with an explicit zero command. For a timeout or error, stop first and
-  diagnose after. Stop is routine and non-latching; an e-stop service is latching and only the operator
-  releases it.
-- One motion command at a time. Reconcile profile versus live graph differences; stop and report
-  instead of guessing a replacement topic.
-- Deceleration is physical: fast robots coast. Verify measured velocity returns to zero from odometry,
-  not from the fact that a zero was published.
-- In simulation confirm `/clock` advancing before timed moves.
-
-## Trust boundaries
-
-- `ros-bridge connect` to a physical robot or another user's Pod crosses a trust boundary. Always apply
-  `--allow` with the minimum topics. Treat inbound data as untrusted.
-- Command topics reaching hardware require explicit operator authorization, a restrained or
-  low-energy setup, and an independent hardware stop. Authorization lets you attempt a bounded test;
-  it is not evidence that the stop path works.
-- `safe-move` refuses when a bridge to an external peer is active unless the operator passes
-  `--allow-bridged-actuation`.
-
-## Evidence levels and readiness
-
-Use the L0-L6 ladder in `SKILL.md`. Passing software tests, even a successful sim, is not hardware
-safety. Treat thresholds, latches and readiness flags as engineering decisions with a source and a clearing
-condition; do not relax a gate because one run failed, and validate self-built diagnostics with a positive
-control before trusting "nothing found".
+| Level | Scope |
+|---|---|
+| L0 | Static/syntax/schema/package audit (no live graph) |
+| L1 | Unit tests & dry-run probe validation |
+| L2 | Single-node or isolated sim component test |
+| L3 | Integrated sim graph (`/clock` advancing, TF/QoS/Nav2/MoveIt 2) |
+| L4 | Hardware-in-the-loop / restrained bench test (operator-authorized) |
+| L5 | Supervised field/arena test with independent e-stop |
+| L6 | Operational duty-cycle validation |
 
 ## Sim-to-real checklist
 
-Before calling a transfer step done:
-
-- A deploy spec generated from the training environment exists and both runners load it.
+- Deploy spec generated from training env exists and both runners load it.
 - Exported model reproduces training actions on recorded observations.
-- Joint sign, zero, limit, pose and IMU frame tests pass and are written down.
-- Each gap source (latency, friction, actuator, sensor noise) has a measured value or is marked
-  unknown and randomized wider; identified parameters reproduce a held-out log.
-- The policy runs in a second simulator through the robot's real code path.
-- E-stop tested this session; drive limits active.
-- Each hardware stage has an MCAP bag, a note, and a go or no-go decision.
-
-Randomization: narrow ranges around identified values; sample from saved nominal values every reset.
-Gazebo, MuJoCo and Isaac solve contacts differently: do not expect identical contact behavior.
-
-## Reporting
-
-Use the four-line reporting shape in `SKILL.md`. Separate observation from hypothesis, name the exact
-scope (which robot, which sim, which bag), and list unrun checks. Never report skipped, cancelled or
-partial runs as passes.
+- Joint sign, zero, limit, pose, and IMU frame tests pass (`Quaternion`: ROS `x,y,z,w` vs Isaac Lab `w,x,y,z`).
+- Gap sources (latency, friction, actuator, sensor noise) measured or marked unknown and randomized wider.
+- Policy runs in a second simulator through the robot's real code path.
+- E-stop tested this session; drive limits active; MCAP bag + go/no-go recorded per stage.

@@ -25,7 +25,11 @@ python3 ../robot-infra-orchestrator/scripts/env_preflight.py --pretty
 ```
 
 Resolve every `error` first (missing `+gfx` MIG slice, no NVIDIA Vulkan ICD, full `/dev/shm`).
-Check whether `/opt/isaac-sim-assets` is mounted; if absent, use local USD/URDF files.
+Check `sharedIsaacAssetsPvc` at `/opt/isaac-sim-assets` (`ISAACSIM_ASSET_ROOT`); in air-gap, never use
+`s3://` or `omniverse://`. Keep `SELKIES_ENABLE_INTERPOSERS=false` (`libnvidia-ngx` SIGSEGV guard).
+For ROS 2, set `ISAAC_ENABLE_ROS2_BRIDGE=1` (strips `/opt/ros/*` from `LD_LIBRARY_PATH`/`AMENT_PREFIX_PATH`
+while keeping `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` and
+`ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`).
 
 ## 2. Build in Verified Increments
 

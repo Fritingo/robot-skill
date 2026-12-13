@@ -1,18 +1,18 @@
 {
   "name": "robot-infra",
   "displayName": "Robot-Infra (Isaac Sim 6.2 · ROS 2 · Blender)",
-  "version": "2.0.0",
+  "version": "3.1.0",
   "author": {
     "name": "Fritingo",
     "url": "https://github.com/Fritingo"
   },
   "homepage": "https://fritingo.github.io/robot-skill/",
   "repository": "https://github.com/Fritingo/robot-skill",
-  "description": "Unified robotics infrastructure plugin for Fritingo/robot-infra v6 Dual-Flavor Pods: NVIDIA Isaac Sim 6.2 (Kit 110), ROS 2 Jazzy (FastDDS/CycloneDDS/Zenoh), and Blender 4.5 + MCP USD asset pipeline.",
+  "description": "Unified robotics infrastructure plugin for Fritingo/robot-infra multi-tenant air-gap minimal Pods: NVIDIA Isaac Sim 6.2 (Kit 110), ROS 2 Jazzy (FastDDS UDPv4-only / MoveIt 2 / Rootless Docker), and Blender 4.5 + MCP QA/collision-to-USD asset pipeline.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "檢查目前 robot-infra v6 Pod 的 MIG +gfx、Vulkan、Isaac Sim RO PVC、ROS 2 FastDDS 與 Blender-MCP 環境",
-    "使用 Isaac Sim 6.2 (Kit 110) 建立場景、導航/操作自主任務或 Replicator SDG 合成資料管線並驗證",
-    "診斷 ROS 2 Jazzy FastDDS/CycloneDDS/Zenoh、/clock 與跨 Pod ros-bridge 連線，並以安全限速驗證機器人移動"
+    "檢查目前 robot-infra minimal Pod 的 MIG/Vulkan、FastDDS (SUBNET + fastdds-localhost.xml)、podman.sock 與 air-gap 安全隔離環境",
+    "使用 Blender 4.5 + MCP 建立含 COL_Collision proxy 與 QA gate 的 USD 資產，並匯入 Isaac Sim 6.2 (Kit 110) 驗證物理與渲染",
+    "在 ROS 2 Jazzy + MoveIt 2 + Rootless Docker (mig-podman) 環境執行 L0–L6 驗證並診斷 DDS/Selkies/Kit 問題"
   ]
 }

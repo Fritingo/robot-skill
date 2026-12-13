@@ -45,7 +45,25 @@ def close_app():
         signal.signal(signal.SIGALRM, prev)
 ```
 
-## 4. Offline Assets
+## 4. Offline Assets & Multi-Tenant Air-Gap Environment
 
-- Use `get_assets_root_path()` (honors `ISAACSIM_ASSET_ROOT`, e.g. `/opt/isaac-sim-assets`).
-- Never hardcode `s3://`, `omniverse://`, `/home/<user>/`, or private IPs.
+- **Shared RO Assets**: Mount `sharedIsaacAssetsPvc` at `/opt/isaac-sim-assets` (`ISAACSIM_ASSET_ROOT`);
+  use `get_assets_root_path()`. Never hardcode `s3://`, `omniverse://`, `/home/<user>/`, or private IPs.
+- **Selkies `LD_PRELOAD` Interposers**: Keep `SELKIES_ENABLE_INTERPOSERS=false` (Pod default) so
+  `selkies_input_interposer.so` does not intercept `__xstat` and cause `libnvidia-ngx` SIGSEGV during
+  Vulkan RTX initialization (`launch-isaac-sim` also strips interposers defensively).
+- **ROS 2 Bridge (`ISAAC_ENABLE_ROS2_BRIDGE=1`)**: `launch-isaac-sim` strips `/opt/ros/*` from
+  `LD_LIBRARY_PATH` and `AMENT_PREFIX_PATH` to prevent Jazzy ABI clashes, while preserving
+  `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` and
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`.
+
+## Isaac Sim 6.2 (Kit 110) URDFImporter & PhysX VariantSet
+- Use `from isaacsim.asset.importer.urdf import URDFImporter, URDFImporterConfig` (not legacy `URDFCreateImportConfig`).
+- `URDFImporter` outputs a layered USD with `variantSet "Physics"` unselected by default:
+  ```python
+  arm_prim = stage.GetPrimAtPath("/custom_arm")
+  if arm_prim.IsValid() and arm_prim.GetVariantSets().HasVariantSet("Physics"):
+      arm_prim.GetVariantSets().GetVariantSet("Physics").SetVariantSelection("physx")
+  ```
+- Apply `UsdPhysics.DriveAPI.Apply(jprim, "angular")` (`stiffness`, `damping`, `maxForce`) on each revolute joint under `/<robot>/Physics/<joint>`.
+- Read target spheres and obstacles from a shared SSOT YAML (`spec/scenario_targets.yaml`) rather than duplicating coordinates.

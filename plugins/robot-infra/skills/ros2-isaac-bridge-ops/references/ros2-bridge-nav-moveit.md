@@ -1,18 +1,24 @@
-# ROS 2 Jazzy + Isaac Sim bridge, Nav2, MoveIt 2
+# ROS 2 Jazzy + Isaac Sim Bridge, Nav2, MoveIt 2
 
-## Environment decision rule
+## Environment & FastDDS (`robot-infra` `main`)
 
-1. Default: launch through `launch-isaac-sim` (or `isaac-sim.sh` / `python.sh`); the launcher's
-   `setup_ros_env.sh` provides the bundled lightweight ROS libs and sets `ROS_DISTRO`,
-   `RMW_IMPLEMENTATION`.
-2. Need custom message packages or another RMW: source `/opt/ros/jazzy/setup.bash` and your overlay
-   in the parent shell before launch. The wrapper already sources Jazzy when no ROS env is loaded.
-3. `--no-ros-env` skips auto-sourcing; then the parent shell must supply a complete ROS env.
+1. Host Pod defaults (`/etc/profile.d/99-robotics-env.sh`):
+   - `ROS_DISTRO=jazzy`, `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`
+   - `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`
+   - `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml`
+   - `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` (strict `127.0.0.1` UDPv4-only,
+     no SHM, `<useBuiltinTransports>false</useBuiltinTransports>`)
+   - `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`
+2. Outer <-> inner Rootless Docker: run inner ROS 2 / Isaac containers with
+   `docker run --network=host` and pass matching `ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`,
+   `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, and `/etc/ros/fastdds-localhost.xml`.
+3. Multi-tenant air-gap isolation: each tenant pod has a dedicated `ROS_DOMAIN_ID` and
+   Kubernetes `NetworkPolicy` blocking cross-pod DDS/network traffic.
 4. Never export `LD_LIBRARY_PATH` inside a running Isaac Sim. Fix the parent shell, relaunch.
-5. Do not mix Isaac's bundled `ros2.core/jazzy/lib` with a different system distro.
-
-Enable the bridge: `ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim ...` or `--enable isaacsim.ros2.bridge`.
-Extensions: `isaacsim.ros2.core`, `.nodes`, `.bridge`, `.tf_viewer`, `.urdf`, `.examples`, `.sim_control`.
+   Do not mix Isaac's bundled `ros2.core/jazzy/lib` with a different system distro.
+5. Enable the bridge: `ISAAC_ENABLE_ROS2_BRIDGE=1` or `--enable isaacsim.ros2.bridge`.
+   Extensions: `isaacsim.ros2.core`, `.nodes`, `.bridge`, `.tf_viewer`, `.urdf`, `.examples`,
+   `.sim_control`.
 
 ## OmniGraph nodes (`isaacsim.ros2.bridge.*`)
 
@@ -23,47 +29,44 @@ Extensions: `isaacsim.ros2.core`, `.nodes`, `.bridge`, `.tf_viewer`, `.urdf`, `.
 | Generic | `ROS2Publisher`, `ROS2Subscriber` |
 
 Pattern: `omni.graph.action.OnPlaybackTick` -> `execIn` of every publisher; time from
-`isaacsim.core.nodes.IsaacReadSimulationTime` into `ROS2PublishClock`. Reference sample:
-`source/standalone_examples/api/isaacsim.ros2.bridge/clock.py`.
+`isaacsim.core.nodes.IsaacReadSimulationTime` into `ROS2PublishClock`.
 
-**Play-gated:** graphs run only while the timeline plays. No topics while stopped or paused. Create
-graphs while stopped, then play, so a fleet starts atomically. Camera publishers need a render product
-attached. TF can become inconsistent if prim paths change at runtime.
+**Play-gated:** graphs run only while the timeline plays. Create graphs while stopped, then play,
+so a fleet starts atomically. Camera publishers need a render product attached.
 
 ## Namespacing (multi-robot)
 
 One shared `/clock`. Per robot `<name>`: `/<name>/odom`, `/<name>/scan`, `/<name>/joint_states`,
 subscribe `/<name>/cmd_vel`; frames `<name>/odom`, `<name>/base_link`, `<name>/lidar_link`; `/tf`
-carries each robot subtree. Keep OmniGraph namespace, TF frame prefix and Nav2 config aligned; drift
-between them is the usual cause of a "robot does not move" Nav2 run. Keep at least 2 m between mobile
-robots and 1.5x reach between arms; use collision groups to separate fleets.
+carries each robot subtree. Keep OmniGraph namespace, TF frame prefix, and Nav2 config aligned.
+Keep at least 2 m between mobile robots and 1.5x reach between arms.
 
 ## Simulation time
 
 - Isaac publishes `/clock`; every consumer needs `use_sim_time: true` (launch argument and
-  parameter file). Mixed wall/sim time breaks TF, Nav2 and timers.
+  parameter file). Mixed wall/sim time breaks TF, Nav2, and timers.
 - Verify before any timed command: `ros2_live_probe.py clock-check` must report `advancing: true`.
-  Frozen clock means paused timeline or no bridge graph.
-- rclpy/rclcpp timers follow the node clock when `use_sim_time` is set; do not use wall sleeps to
-  assert sim timing.
+- `rclpy`/`rclcpp` timers follow the node clock when `use_sim_time` is set; do not use wall sleeps
+  to assert sim timing.
 
 ## Nav2
 
-Needs `/odom`, `/tf` (odom -> base_link and map -> odom from localization), `/scan` or point cloud,
-`/joint_states` when the controller uses it, and `/cmd_vel` subscription. Set `use_sim_time: true` in
-`nav2_params.yaml`. Sample scenes: `/Isaac/Samples/ROS2/Scenario/carter_warehouse_navigation.usd`,
-`iw_hub_warehouse_navigation.usd`, `hospital_scene.usd`, `office_scene.usd`. Do not enable Spin/BackUp
-recovery behaviors on unvalidated hardware by default.
+Needs `/odom`, `/tf` (`odom -> base_link` and `map -> odom` from localization), `/scan` or point
+cloud, `/joint_states` when the controller uses it, and `/cmd_vel` subscription. Set
+`use_sim_time: true` in `nav2_params.yaml`. Do not enable `Spin`/`BackUp` recovery behaviors on
+unvalidated hardware by default.
 
-## MoveIt 2 and ros2_control
+## MoveIt 2 and `ros2_control`
 
-Installed in the image. Typical sim path: `ROS2SubscribeJointState` driven by a trajectory/joint
-controller topic, `ROS2PublishJointState` back to `/joint_states`, TF from `ROS2PublishTransformTree`.
-Check joint names, order and units against the URDF and message definition, not assumptions. Time
-parameterize and collision-check plans before execution. For `ros2_control`, controller state and
-hardware interface state are separate facts; read both.
+Preinstalled in the image: `MoveItPy`, `moveit_servo`, `moveit_setup_assistant`,
+`moveit_resources_panda_moveit_config`.
+- Typical sim path: `ROS2SubscribeJointState` driven by a trajectory/joint controller topic,
+  `ROS2PublishJointState` back to `/joint_states`, TF from `ROS2PublishTransformTree`.
+- Check joint names, order, and units against the URDF and message definition, not assumptions.
+- Time-parameterize and collision-check plans before execution. For `ros2_control`, controller
+  state and hardware interface state are separate facts; read both.
 
-## QoS on CycloneDDS
+## QoS on FastDDS (`rmw_fastrtps_cpp`)
 
 | Publisher | Subscriber | Result |
 |---|---|---|
@@ -73,24 +76,18 @@ hardware interface state are separate facts; read both.
 | TRANSIENT_LOCAL | TRANSIENT_LOCAL (RELIABLE) | Late joiner gets last sample |
 | TRANSIENT_LOCAL | VOLATILE | Connects, no retained sample |
 | VOLATILE | TRANSIENT_LOCAL | Incompatible |
-| BEST_EFFORT TRANSIENT_LOCAL | any | Cyclone and Fast DDS serve no past samples |
+| BEST_EFFORT TRANSIENT_LOCAL | any | FastDDS serves no past samples |
 
-Sensor topics are usually BEST_EFFORT; subscribe with `qos_profile_sensor_data`. Compatible QoS does
-not prove freshness. Use `ros2_live_probe.py qos-check --topic <t>`.
+Sensor topics are usually `BEST_EFFORT`; subscribe with `qos_profile_sensor_data`. Compatible QoS
+does not prove freshness. Use `ros2_live_probe.py qos-check --topic <t>`.
 
-CycloneDDS binds `lo` in this Pod: discovery does not leave the Pod and multicast is not used outside.
-Anything outside needs `ros-bridge`. Switch to `rmw_zenoh_cpp` only on request (`supervisorctl start
-zenohd`) and relaunch every process with the same RMW.
+## MCAP Bags
 
-## Bags
-
-`ros2 bag record` uses MCAP by default on Jazzy. Pass topics with `--topics /a /b` (positional topics
-are deprecated and removed later). Record `/clock`, `/tf`, `/tf_static`, commands and sensor topics for
+`ros2 bag record` uses MCAP by default on Jazzy. Pass topics with `--topics /a /b` (positional
+topics are deprecated). Record `/clock`, `/tf`, `/tf_static`, commands, and sensor topics for
 any run you may need to replay with `--clock`.
 
-## Isaac ROS workspaces
-
-`IsaacSim-ros_workspaces` (`jazzy_ws`) is built natively when Jazzy is installed (the Pod has it),
-otherwise by Docker. Custom-interface builds need Python 3.12 via `build_ros.sh` and apply only on
-Ubuntu 22.04 hosts. Never install a public ROS distro or Docker automatically; building uses the
-Pod's CPU limits.
+## MoveIt 2 Jazzy + FollowJointTrajectory + RViz2 Production Pattern
+- **Launch Parameters**: Load `kinematics.yaml` and `joint_limits.yaml` via `yaml.safe_load` under `robot_description_kinematics` and `robot_description_planning`. Set `planning_pipelines: ["ompl"]` and `ompl.planning_plugins: ["ompl_interface/OMPLPlanner"]`.
+- **Controller Bridge**: Use `MoveItSimpleControllerManager` (`moveit_controllers.yaml`) with `FollowJointTrajectory` (`/arm_controller/follow_joint_trajectory`) bridged to Isaac Sim `/joint_command` & `/joint_states` (`use_sim_time:=true`).
+- **RViz2**: Always launch with `-d <pkg>/config/<name>.rviz` (`Fixed Frame: base_link`, `RobotModel`, `TF`, `MotionPlanning`, `MarkerArray`).
