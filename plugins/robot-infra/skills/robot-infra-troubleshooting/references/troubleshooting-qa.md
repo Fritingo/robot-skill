@@ -7,6 +7,8 @@
 ## 2. Isaac Sim 6.2 Read-Only PVC & Kit 110
 - **Symptom**: `PermissionError` writing to `/opt/isaac-sim/kit/...` or `kit/portable.txt` warning.
 - **Fix**: Always launch via `launch-isaac-sim` (passes `--portable-root $ISAAC_KIT_PORTABLE_ROOT` and writable `~/.isaac-sim-6.2`).
+- **Symptom**: `omni.hydra.rtx` fails to create scene renderer in headless mode when `/opt/isaac-sim` is mounted `:ro`.
+- **Fix**: **NEVER** remove `:ro` from `/opt/isaac-sim` (removing `:ro` breaks multi-tenant `ROX` PVC isolation). Instead, launch via `launch-isaac-sim --python` with `--portable-root $ISAAC_KIT_PORTABLE_ROOT`, explicit `width`, `height`, and `renderer="RayTracedLighting"`, and Kit 110 `isaacsim.*` imports.
 - **Symptom**: Kit hangs on startup or `/dev/shm` full.
 - **Fix**: Run `pgrep -af kit/kit` to confirm no Kit process is running, then remove your own stale `/dev/shm/carb-*` files.
 
@@ -21,6 +23,8 @@
 ## 5. Rootless Docker / Podman (`mig-podman`)
 - **Symptom**: `Cannot connect to the Docker daemon` or container `/dev/shm` OOM.
 - **Fix**: Check `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`. Use `mig-podman` which configures `--user 0:0`, `--shm-size=2g`, and `overlay` with `vfs` fallback.
+- **Symptom**: `apt-get` fails inside single-UID rootless container build, or `podman build` fails without `/dev/net/tun`, or slow JIT / storage bloat.
+- **Fix**: Pass `-o APT::Sandbox::User="root"` to `apt-get` in single-UID mode. Use `mig-podman build --network=host` (auto-injected when `/dev/net/tun` is absent). Mount persistent JIT caches (e.g., CUDA/Warp/Torch) across runs, and prefer an `overlay` PVC over `vfs` storage to avoid slow copy-up and disk bloat.
 
 ## 6. Air-Gap & Multi-Tenant Security
 - **Symptom**: `env_preflight.py` warns `k8s_sa_token_present`, or asset download fails.

@@ -23,7 +23,7 @@ from typing import Callable, Mapping
 TOOLS = [
     "launch-isaac-sim", "mig-podman", "docker", "podman-prune-safe", "browser",
     "supervisorctl", "ros2", "colcon", "nvidia-smi", "vulkaninfo", "websocat",
-    "blender", "blender-mcp-launch", "mcp-for-blender", "node", "uv", "uvx",
+    "blender", "blender-mcp-launch", "mcp-for-blender", "node", "uv", "uvx", "ffmpeg",
 ]
 ISAAC_RO = "/opt/isaac-sim"
 ISAAC_RO_FALLBACK = "/mnt/shared/isaac-sim-6.2"
@@ -136,6 +136,15 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
     if docker_host and docker_host.startswith("unix://"):
         podman_sock_path = docker_host[len("unix://"):]
     podman_sock_exists = bool(podman_sock_path and os.path.exists(_p(fs_root, podman_sock_path)))
+    subuid_path = _p(fs_root, "/etc/subuid")
+    try:
+        with open(subuid_path, encoding="utf-8") as fh:
+            single_uid_mode = not any(
+                line.strip() and not line.lstrip().startswith("#") for line in fh
+            )
+    except OSError:
+        single_uid_mode = True
+    tun_device_present = os.path.exists(_p(fs_root, "/dev/net/tun"))
     ld_preload = env.get("LD_PRELOAD", "")
     selkies_interposers = env.get("SELKIES_ENABLE_INTERPOSERS")
     sa_token_present = os.path.exists(_p(fs_root, K8S_SA_TOKEN))
@@ -148,6 +157,8 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
         "docker_host": docker_host,
         "podman_sock": podman_sock_path,
         "podman_sock_exists": podman_sock_exists,
+        "single_uid_mode": single_uid_mode,
+        "tun_device_present": tun_device_present,
         "selkies_enable_interposers": selkies_interposers,
         "sa_token_present": sa_token_present,
         "is_robot_infra_pod": bool(pod),

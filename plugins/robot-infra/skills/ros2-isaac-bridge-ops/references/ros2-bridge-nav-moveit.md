@@ -91,3 +91,9 @@ any run you may need to replay with `--clock`.
 - **Launch Parameters**: Load `kinematics.yaml` and `joint_limits.yaml` via `yaml.safe_load` under `robot_description_kinematics` and `robot_description_planning`. Set `planning_pipelines: ["ompl"]` and `ompl.planning_plugins: ["ompl_interface/OMPLPlanner"]`.
 - **Controller Bridge**: Use `MoveItSimpleControllerManager` (`moveit_controllers.yaml`) with `FollowJointTrajectory` (`/arm_controller/follow_joint_trajectory`) bridged to Isaac Sim `/joint_command` & `/joint_states` (`use_sim_time:=true`).
 - **RViz2**: Always launch with `-d <pkg>/config/<name>.rviz` (`Fixed Frame: base_link`, `RobotModel`, `TF`, `MotionPlanning`, `MarkerArray`).
+
+### MoveIt 2 Jazzy + External GPU Planner (Rootless Podman Decoupled Pattern)
+Because upstream `isaac_ros_cumotion` lacks a native ROS 2 Jazzy MoveIt 2 plugin, run the GPU motion planner in an inner rootless `mig-podman` container (`--network=host`) and bridge it to outer Isaac Sim 6.2 + MoveIt 2 + RViz2:
+- **FastDDS**: Both inner container and outer Pod must use `127.0.0.1` UDPv4-only (`fastdds-localhost.xml`, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, no SHM).
+- **Interfaces**: Inner planner reads `/joint_states` and `/clock`, validates collisions via MoveIt `/check_state_validity`, and executes trajectories via `/arm_controller/follow_joint_trajectory`.
+- **SSOT**: Share `robot_spec.yaml` + `scenario_targets.yaml` across both inner planner and outer MoveIt 2 / Isaac Sim.

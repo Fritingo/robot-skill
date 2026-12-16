@@ -387,6 +387,34 @@ class Preflight(unittest.TestCase):
         self.assertTrue(r["isaac_remote"]["open"])
         self.assertTrue(r["blender_mcp"]["open"])
 
+    def test_ffmpeg_and_podman_single_uid_tun_checks(self):
+        with tempfile.TemporaryDirectory() as d:
+            r_empty = preflight.collect_preflight(
+                env={},
+                fs_root=d,
+                runner=lambda cmd, t: (1, ""),
+                which=lambda t: f"/usr/bin/{t}" if t == "ffmpeg" else None,
+                probe_remote=lambda h, p: False,
+            )
+            self.assertTrue(r_empty["tools"]["ffmpeg"])
+            self.assertTrue(r_empty["environment"]["single_uid_mode"])
+            self.assertFalse(r_empty["environment"]["tun_device_present"])
+
+            os.makedirs(os.path.join(d, "etc"), exist_ok=True)
+            write(os.path.join(d, "etc/subuid"), "ubuntu:100000:65536\n")
+            os.makedirs(os.path.join(d, "dev/net"), exist_ok=True)
+            write(os.path.join(d, "dev/net/tun"), "")
+            r_present = preflight.collect_preflight(
+                env={},
+                fs_root=d,
+                runner=lambda cmd, t: (1, ""),
+                which=lambda t: None,
+                probe_remote=lambda h, p: False,
+            )
+            self.assertFalse(r_present["tools"]["ffmpeg"])
+            self.assertFalse(r_present["environment"]["single_uid_mode"])
+            self.assertTrue(r_present["environment"]["tun_device_present"])
+
 
 class RemoteClient(unittest.TestCase):
     def test_rejects_non_loopback(self):

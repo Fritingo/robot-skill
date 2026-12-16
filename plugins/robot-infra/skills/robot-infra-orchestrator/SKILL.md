@@ -39,7 +39,7 @@ See [references/robot-infra-v6-env.md](references/robot-infra-v6-env.md) for ful
 | ROS 2 Jazzy, FastDDS (`fastdds-localhost.xml`), MoveIt 2, `mig-podman`, Isaac ROS 2 bridge | [ros2-isaac-bridge-ops](../ros2-isaac-bridge-ops/SKILL.md) |
 | MIG/Vulkan errors, Kit hangs, FastDDS/Selkies/air-gap, Blender-MCP issues | [robot-infra-troubleshooting](../robot-infra-troubleshooting/SKILL.md) |
 
-For mapping upstream NVIDIA Isaac Sim 6.2 (`release/6.2` 44 skills vs `main` 42 public skills) to this plugin, see [references/isaac-sim-6.2-skill-map.md](references/isaac-sim-6.2-skill-map.md).
+For mapping upstream NVIDIA Isaac Sim 6.2 (`release/6.2` 44 skills vs `main` 42 public skills) to this plugin, see [references/isaac-sim-6.2-skill-map.md](references/isaac-sim-6.2-skill-map.md). For composable GPU motion planning, route to `curobo-podman-motion` (via `robot-curobo` when merged).
 
 ## 3. Static & Runtime Verification Gate (L0–L6)
 
