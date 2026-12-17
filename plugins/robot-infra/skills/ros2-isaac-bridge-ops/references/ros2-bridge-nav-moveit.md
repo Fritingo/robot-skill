@@ -7,7 +7,7 @@
    - `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`
    - `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml`
    - `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` (strict `127.0.0.1` UDPv4-only,
-     no SHM, `<useBuiltinTransports>false</useBuiltinTransports>`)
+     no SHM, 16 MB buffers, `<useBuiltinTransports>false</useBuiltinTransports>`; optional `ROS_FASTDDS_PROFILE=shm` for same-Pod only)
    - `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`
 2. Outer <-> inner Rootless Docker: run inner ROS 2 / Isaac containers with
    `docker run --network=host` and pass matching `ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`,

@@ -14,7 +14,7 @@ Ground truth from `/home/dio/Documents/robot-infra` (`SPEC.md`, `config/99-robot
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=${ROS_AUTOMATIC_DISCOVERY_RANGE:-SUBNET}`
 - `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml`
 - `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml`
-- `/etc/ros/fastdds-localhost.xml` enforces strict `127.0.0.1` UDPv4-only **WITHOUT SHM** (`useBuiltinTransports=false`).
+- `/etc/ros/fastdds-localhost.xml` enforces strict `127.0.0.1` UDPv4-only **WITHOUT SHM** (`useBuiltinTransports=false`, 16 MB `sendBufferSize`/`receiveBufferSize`, `65500` `maxMessageSize`). Set `ROS_FASTDDS_PROFILE=shm` to opt into `/etc/ros/fastdds-shm.xml` for heavy same-Pod streams, but **never** enable SHM across outer↔inner `mig-podman`.
 - `CMAKE_BUILD_PARALLEL_LEVEL=4`, `MAKEFLAGS=-j4`
 
 ## Isaac Sim 6.2 (Kit 110)
