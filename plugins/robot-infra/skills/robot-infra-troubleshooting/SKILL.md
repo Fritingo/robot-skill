@@ -23,10 +23,11 @@ Use this skill when preflight, Isaac Sim 6.2, ROS 2 Jazzy / MoveIt 2, `mig-podma
 | Subsystem | Symptom | Immediate Action |
 | :--- | :--- | :--- |
 | **MIG / Vulkan** | `vulkaninfo` lacks NVIDIA | Request a `+gfx` MIG profile with `NVIDIA_DRIVER_CAPABILITIES=all`. |
-| **RO PVC** | `PermissionError` in `/opt/isaac-sim` | Use `launch-isaac-sim` or pass `--portable-root $ISAAC_KIT_PORTABLE_ROOT`. |
+| **RO PVC** | `PermissionError` in `/opt/isaac-sim` | Use `launch-isaac-sim` or pass `--portable-root $ISAAC_KIT_PORTABLE_ROOT` (override `ISAAC_CACHE_ROOT`, `ISAAC_KIT_PORTABLE_ROOT`, `ISAAC_XDG_ROOT` as needed). |
 | **Kit 110 Hang** | Stale `/dev/shm/carb-*` or freeze | Stop Kit (`pgrep -af kit/kit`), clean your own `/dev/shm/carb-*`. |
 | **Selkies** | Kit/Blender crash with `LD_PRELOAD` | Set `SELKIES_ENABLE_INTERPOSERS=false` and unset Selkies `LD_PRELOAD`. |
-| **ROS 2 FastDDS** | No discovery / SHM / multicast error | Use `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` + `/etc/ros/fastdds-localhost.xml` (127.0.0.1 UDPv4-only, no SHM). |
-| **Rootless Podman** | `docker`/`mig-podman` socket error | Verify `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`, `--user 0:0`, `--shm-size=2g`, `vfs` fallback. |
+| **ROS 2 FastDDS** | No discovery / SHM / multicast error | Use `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` + `/etc/ros/fastdds-localhost.xml` (127.0.0.1 UDPv4-only, no SHM). `ROS_FASTDDS_PROFILE=shm` works for outer same-Pod nodes only; outer↔inner `mig-podman` MUST keep `fastdds-localhost.xml`. |
+| **Rootless Podman** | `docker`/`mig-podman` socket or `compose` error | Verify `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`, `--user 0:0`, `--shm-size=2g`, `vfs` fallback, multi-arch `LIB_DIR`/`XAUTHORITY` auto-detection; under `mountTun: false`, use `network_mode: host` in `docker compose` (or set `mountTun: true`). |
+| **GPU / Idle Reclaim** | Pod evicted or GPU quota unclear | Check `tenant-gpu-status`; `idleReclaim` CronJob reclaims idle tenant Pods. |
 | **Air-Gap / K8s** | SA token mounted / egress blocked | Ensure `automountServiceAccountToken: false`; use local PVC assets, never `s3://` or `omniverse://`. |
 | **Blender-MCP** | Port `9876` closed / missing collision | Start with `blender-mcp-launch`; ensure `COL_Collision` proxy + `transform_apply` before `usd_export`. |

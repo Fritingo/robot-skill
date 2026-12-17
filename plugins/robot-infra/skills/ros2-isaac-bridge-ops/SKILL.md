@@ -57,7 +57,8 @@ python3 scripts/ros2_live_probe.py snapshot
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`
 - `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` and
   `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` (strict `127.0.0.1` UDPv4-only,
-  no SHM)
+  no SHM). `ROS_FASTDDS_PROFILE=shm` works for outer same-Pod ROS 2 nodes, while outer↔inner
+  `mig-podman` **MUST** keep `/etc/ros/fastdds-localhost.xml` (UDPv4-only without SHM).
 - Per-tenant `ROS_DOMAIN_ID` + Kubernetes `NetworkPolicy` isolation (pods are air-gapped; no
   cross-pod DDS discovery).
 - Outer <-> inner Rootless Docker (`DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`): run
