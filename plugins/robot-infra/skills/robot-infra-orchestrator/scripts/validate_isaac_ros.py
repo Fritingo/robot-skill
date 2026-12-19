@@ -30,6 +30,7 @@ PLUGIN_KEYS = {"name", "displayName", "version", "description", "logo", "suggest
 PRIVATE_IP = re.compile(r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|"
                         r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")
 HOME_PATH = re.compile(r"(?:/home/[A-Za-z0-9_.\-]+/|[A-Za-z]:\\+Users\\+[A-Za-z0-9_.\-]+)")
+REPORT_HOME_PATH = re.compile(r"(?:/home/(?!dev/)[A-Za-z0-9_.\-]+/|[A-Za-z]:\\+Users\\+[A-Za-z0-9_.\-]+)")
 CLOUD_URL = re.compile(r"\b(?:s3|omniverse)://")
 
 
@@ -435,9 +436,9 @@ def check_report(path: str) -> list[dict]:
     secret_pat = r"ghp" + r"_[A-Za-z0-9]{20,}|github" + r"_pat_[A-Za-z0-9_]+|BEGIN [A-Z ]*PRIVATE KEY"
     if re.search(secret_pat, text):
         out.append(finding("error", "report-secret-leak", path, None, "potential secret/token/private key detected."))
-    if HOME_PATH.search(text) or re.search(r"docker\s+exec\s+-u\s+dio\b", text):
+    if REPORT_HOME_PATH.search(text) or re.search(r"docker\s+exec\s+-u\s+dio\b", text):
         out.append(finding("warn", "report-hardcoded-path", path, None,
-                           "hardcoded host home path or user-specific docker exec; parameterize with $USER / $REPO."))
+                           "hardcoded host home path or user-specific docker exec; parameterize with $USER / $REPO (fixed container /home/dev is allowed)."))
 
     link_re = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
     for m in link_re.finditer(text):

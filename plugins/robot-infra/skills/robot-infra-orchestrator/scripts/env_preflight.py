@@ -21,17 +21,23 @@ import sys
 from typing import Callable, Mapping
 
 TOOLS = [
-    "launch-isaac-sim", "mig-podman", "docker", "podman-prune-safe", "browser",
-    "supervisorctl", "ros2", "colcon", "nvidia-smi", "vulkaninfo", "websocat",
-    "blender", "blender-mcp-launch", "mcp-for-blender", "node", "uv", "uvx", "ffmpeg",
+    "launch-isaac-sim", "mig-podman", "docker", "podman", "podman-prune-safe", "browser",
+    "supervisorctl", "tenant-gpu-status", "ros2", "colcon", "nvidia-smi", "vulkaninfo",
+    "websocat", "blender", "blender-mcp-launch", "mcp-for-blender", "node", "uv", "uvx", "ffmpeg",
 ]
 ISAAC_RO = "/opt/isaac-sim"
 ISAAC_RO_FALLBACK = "/mnt/shared/isaac-sim-6.2"
-ASSETS_RO = "/opt/isaac-sim-assets"
-ASSETS_RO_FALLBACK = "/mnt/shared/isaac-sim-assets"
+ASSETS_RO = "/opt/isaac-assets"
+ASSETS_RO_FALLBACKS = ("/opt/isaac-sim-assets", "/mnt/shared/isaac-sim-assets")
+SKILLS_RO = "/opt/robot-skills"
 FASTDDS_LOCALHOST_XML = "/etc/ros/fastdds-localhost.xml"
+FASTDDS_SHM_XML = "/etc/ros/fastdds-shm.xml"
 LEGACY_FASTDDS_XML = "/etc/ros/fastdds.xml"
 CYCLONE_XML = "/etc/ros/cyclonedds.xml"
+REGISTRIES_CONF = "/etc/containers/registries.conf"
+STORAGE_CONF = "/etc/containers/storage.conf"
+XRDP_DYNAMIC_KEY = "/run/user/1000/xrdp/key.pem"
+XRDP_STATIC_KEY = "/etc/xrdp/key.pem"
 K8S_SA_TOKEN = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 REMOTE_PORT = 8226
 BLENDER_MCP_PORT = 9876
@@ -42,7 +48,16 @@ SERVICE_PORTS = {
     "ssh": 2222,
     "ssh_ws": 2223,
     "xrdp": 3389,
-    "xrdp_ws": 3390,
+    "rdp_ws": 3390,
+}
+PORT_ENV_OVERRIDES = {
+    "isaac_remote": "ISAAC_SIM_API_PORT",
+    "blender_mcp": "BLENDER_MCP_PORT",
+    "selkies": "SELKIES_PORT",
+    "ssh": "SSH_PORT",
+    "ssh_ws": "SSH_WS_PORT",
+    "xrdp": "XRDP_PORT",
+    "rdp_ws": "XRDP_WS_PORT",
 }
 
 Runner = Callable[[list[str], float], tuple[int, str]]
@@ -72,7 +87,11 @@ def tier_for_mb(total_mb: int | None) -> str | None:
         return "96gb"
     if total_mb >= 40000:
         return "48gb"
-    return "24gb"
+    if total_mb >= 20000:
+        return "24gb"
+    if total_mb >= 12000:
+        return "16gb"
+    return "sub-12gb"
 
 
 def parse_nvidia_smi(list_out: str, mem_out: str) -> dict:
@@ -111,6 +130,43 @@ def shm_stats(shm_dir: str) -> dict:
     return out
 
 
+def _resolve_port(env: Mapping[str, str], name: str, default: int) -> int:
+    env_key = PORT_ENV_OVERRIDES.get(name)
+    raw = env.get(env_key) if env_key else None
+    if raw:
+        try:
+            val = int(raw)
+            if 1 <= val <= 65535:
+                return val
+        except ValueError:
+            pass
+    return default
+
+
+def _file_mode_octal(path: str) -> str | None:
+    try:
+        return oct(os.stat(path).st_mode & 0o777)[2:]
+    except OSError:
+        return None
+
+
+def _check_b3_storage_conf(path: str) -> dict:
+    info: dict = {"path": STORAGE_CONF, "exists": os.path.isfile(path), "b3_overlay": False}
+    if not info["exists"]:
+        return info
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            txt = fh.read()
+        info["b3_overlay"] = (
+            'driver = "overlay"' in txt
+            and "/run/user/1000/containers" in txt
+            and ".local/share/containers/storage" in txt
+        )
+    except OSError:
+        pass
+    return info
+
+
 def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
                       runner: Runner | None = None, which: Callable[[str], str | None] | None = None,
                       probe_remote: Callable[[str, int], bool] | None = None) -> dict:
@@ -126,11 +182,18 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
 
     tools = {t: bool(which(t)) for t in TOOLS}
     try:
-        user = getpass.getuser()
+        user = env.get("USER") or getpass.getuser()
     except Exception:  # noqa: BLE001 - best effort
         user = env.get("USER", "unknown")
     uid = os.getuid() if hasattr(os, "getuid") else None
-    pod = tools["launch-isaac-sim"] or os.path.isdir(_p(fs_root, ISAAC_RO)) or os.path.isdir(_p(fs_root, ISAAC_RO_FALLBACK))
+    home_dir = env.get("HOME") or os.path.join("/home", "dev")
+    pod = (
+        tools["launch-isaac-sim"]
+        or os.path.isdir(_p(fs_root, ISAAC_RO))
+        or os.path.isdir(_p(fs_root, ISAAC_RO_FALLBACK))
+        or os.path.isdir(_p(fs_root, SKILLS_RO))
+        or os.path.isdir(_p(fs_root, ASSETS_RO))
+    )
     docker_host = env.get("DOCKER_HOST")
     podman_sock_path = f"/run/user/{uid}/podman.sock" if uid is not None else None
     if docker_host and docker_host.startswith("unix://"):
@@ -147,11 +210,20 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
     tun_device_present = os.path.exists(_p(fs_root, "/dev/net/tun"))
     ld_preload = env.get("LD_PRELOAD", "")
     selkies_interposers = env.get("SELKIES_ENABLE_INTERPOSERS")
+    selkies_https = env.get("SELKIES_ENABLE_HTTPS")
     sa_token_present = os.path.exists(_p(fs_root, K8S_SA_TOKEN))
+    xrdp_static_key_present = os.path.exists(_p(fs_root, XRDP_STATIC_KEY))
+    xrdp_dyn_key_path = _p(fs_root, XRDP_DYNAMIC_KEY)
+    xrdp_dyn_key_exists = os.path.isfile(xrdp_dyn_key_path)
+    xrdp_dyn_key_mode = _file_mode_octal(xrdp_dyn_key_path) if xrdp_dyn_key_exists else None
     environment = {
-        "platform": platform.platform(), "user": user, "uid": uid,
-        "wayland_display": env.get("WAYLAND_DISPLAY"),
+        "platform": platform.platform(), "user": user, "uid": uid, "home": home_dir,
+        "fixed_dev_account": (user == "dev" and uid == 1000 and home_dir == os.path.join("/home", "dev")),
         "display": env.get("DISPLAY"),
+        "xauthority": env.get("XAUTHORITY"),
+        "xdg_runtime_dir": env.get("XDG_RUNTIME_DIR"),
+        "selkies_mode": env.get("SELKIES_MODE"),
+        "selkies_enable_https": selkies_https,
         "cmake_parallel": env.get("CMAKE_BUILD_PARALLEL_LEVEL"), "makeflags": env.get("MAKEFLAGS"),
         "buildah_isolation": env.get("BUILDAH_ISOLATION"),
         "docker_host": docker_host,
@@ -161,22 +233,36 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
         "tun_device_present": tun_device_present,
         "selkies_enable_interposers": selkies_interposers,
         "sa_token_present": sa_token_present,
+        "xrdp_static_key_present": xrdp_static_key_present,
+        "xrdp_dynamic_key": {"path": XRDP_DYNAMIC_KEY, "exists": xrdp_dyn_key_exists, "mode": xrdp_dyn_key_mode},
         "is_robot_infra_pod": bool(pod),
     }
     if not pod:
         issue("warn", "not_robot_infra_pod",
-              "launch-isaac-sim and /opt/isaac-sim not found; this does not look like a robot-infra Pod.",
-              "Run inside the Pod (ssh over Ingress or the Selkies terminal), or treat results as partial.")
+              "launch-isaac-sim, /opt/isaac-sim, /opt/isaac-assets and /opt/robot-skills not found; not a robot-infra Pod.",
+              "Run inside the Pod (SSH over Ingress or the Selkies XFCE4 terminal), or treat results as partial.")
     if sa_token_present:
         issue("warn", "k8s_sa_token_present",
               f"{K8S_SA_TOKEN} is mounted; multi-tenant pods should set automountServiceAccountToken: false.",
-              "Set automountServiceAccountToken: false in the Pod/Chart security context.")
+              "Set automountServiceAccountToken: false in charts/robot-workspace/templates/deployment.yaml.")
     if "selkies" in ld_preload.lower() or "interposer" in ld_preload.lower() or (
         selkies_interposers is not None and selkies_interposers.lower() in ("true", "1", "yes")
     ):
         issue("warn", "selkies_interposers_enabled",
               "Selkies LD_PRELOAD interposers appear enabled; this can break Isaac Sim / Blender.",
               "Set SELKIES_ENABLE_INTERPOSERS=false and unset Selkies LD_PRELOAD interposers.")
+    if selkies_https is not None and selkies_https.lower() in ("true", "1", "yes"):
+        issue("warn", "selkies_https_enabled",
+              f"SELKIES_ENABLE_HTTPS={selkies_https}; robot-infra v3.0 is pure Air-Gap HTTP-only.",
+              "Set SELKIES_ENABLE_HTTPS=false (supports WebSockets jpeg fallback and WebRTC udpMuxPort).")
+    if xrdp_static_key_present:
+        issue("warn", "static_xrdp_key_present",
+              f"Static {XRDP_STATIC_KEY} detected; v3.0 generates dynamic per-Pod TLS keys at startup.",
+              f"Remove static /etc/xrdp/{{key,cert}}.pem and use dynamic {XRDP_DYNAMIC_KEY} (mode 600).")
+    if xrdp_dyn_key_exists and xrdp_dyn_key_mode != "600":
+        issue("warn", "xrdp_key_permissions",
+              f"{XRDP_DYNAMIC_KEY} has permissions {xrdp_dyn_key_mode} (expected 600).",
+              f"chmod 600 {XRDP_DYNAMIC_KEY}.")
 
     # --- GPU ---------------------------------------------------------------------------------
     gpu: dict = {"nvidia_smi": tools["nvidia-smi"]}
@@ -198,42 +284,67 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
                   "Need a +gfx MIG profile and NVIDIA_DRIVER_CAPABILITIES=all. Do not just set ISAAC_SKIP_PREFLIGHT=1.")
     gpu["vk_driver_files"] = env.get("VK_DRIVER_FILES") or env.get("VK_ICD_FILENAMES")
 
-    # --- Storage -----------------------------------------------------------------------------
+    # --- Storage (B3 + NAS 7-Mount Layout) ---------------------------------------------------
     isaac_path = ISAAC_RO if os.path.isdir(_p(fs_root, ISAAC_RO)) or not os.path.isdir(_p(fs_root, ISAAC_RO_FALLBACK)) else ISAAC_RO_FALLBACK
-    assets_path = ASSETS_RO if os.path.isdir(_p(fs_root, ASSETS_RO)) or not os.path.isdir(_p(fs_root, ASSETS_RO_FALLBACK)) else ASSETS_RO_FALLBACK
-    iroot, aroot = _p(fs_root, isaac_path), _p(fs_root, assets_path)
-    user_root = env.get("ISAAC_USER_ROOT") or os.path.join(env.get("HOME", ""), ".isaac-sim-6.2")
+    assets_path = ASSETS_RO
+    if not os.path.isdir(_p(fs_root, ASSETS_RO)):
+        for fb in ASSETS_RO_FALLBACKS:
+            if os.path.isdir(_p(fs_root, fb)):
+                assets_path = fb
+                break
+    iroot, aroot, sroot = _p(fs_root, isaac_path), _p(fs_root, assets_path), _p(fs_root, SKILLS_RO)
+    user_root = env.get("ISAAC_USER_ROOT") or os.path.join(home_dir, ".isaac-sim-6.2")
+    containers_dir = os.path.join(home_dir, ".local", "share", "containers")
+    cache_dir = os.path.join(home_dir, ".cache")
+    ssh_host_keys_dir = os.path.join(home_dir, ".ssh", "host_keys")
+    run_user_dir = "/run/user/1000"
     storage = {
-        "isaac_sim": {"path": ISAAC_RO, "exists": os.path.isdir(iroot),
+        "isaac_sim": {"path": isaac_path, "exists": os.path.isdir(iroot),
                       "isaac_sim_sh": os.path.isfile(os.path.join(iroot, "isaac-sim.sh")),
                       "portable_txt": os.path.isfile(os.path.join(iroot, "kit", "portable.txt")),
                       "writable": _writable(iroot)},
-        "assets": {"path": ASSETS_RO, "exists": os.path.isdir(aroot),
+        "assets": {"path": assets_path, "exists": os.path.isdir(aroot),
                    "has_isaac_dir": os.path.isdir(os.path.join(aroot, "Isaac")),
                    "has_nvidia_dir": os.path.isdir(os.path.join(aroot, "NVIDIA")),
                    "asset_root_env": env.get("ISAACSIM_ASSET_ROOT")},
+        "robot_skills": {"path": SKILLS_RO, "exists": os.path.isdir(sroot),
+                         "writable": _writable(sroot),
+                         "robot_skill_dir_env": env.get("ROBOT_SKILL_DIR")},
         "isaac_user_root": {"path": user_root, "writable": _writable(_p(fs_root, user_root))
                             or _writable(user_root)},
+        "containers_dir": {"path": containers_dir,
+                           "exists": os.path.isdir(_p(fs_root, containers_dir)) or os.path.isdir(containers_dir)},
+        "cache_dir": {"path": cache_dir,
+                      "exists": os.path.isdir(_p(fs_root, cache_dir)) or os.path.isdir(cache_dir),
+                      "ephemeral_note": "10Gi B3 emptyDir wiped on Pod restart; use ~/.local/curobo_cache for persistent JIT caches"},
+        "ssh_host_keys": {"path": ssh_host_keys_dir,
+                          "exists": os.path.isdir(_p(fs_root, ssh_host_keys_dir)) or os.path.isdir(ssh_host_keys_dir)},
+        "run_user_dir": {"path": run_user_dir, "exists": os.path.isdir(_p(fs_root, run_user_dir))},
+        "registries_conf": {"path": REGISTRIES_CONF, "exists": os.path.isfile(_p(fs_root, REGISTRIES_CONF))},
+        "storage_conf": _check_b3_storage_conf(_p(fs_root, STORAGE_CONF)),
         "dev_shm": shm_stats(_p(fs_root, "/dev/shm")),
     }
     if storage["isaac_sim"]["exists"] and not storage["isaac_sim"]["isaac_sim_sh"]:
-        issue("error", "isaac_missing_launcher", "/opt/isaac-sim exists but isaac-sim.sh is missing.",
-              "Check the shared-isaac-sim PVC mount.")
+        issue("error", "isaac_missing_launcher", f"{isaac_path} exists but isaac-sim.sh is missing.",
+              "Check the optional shared /opt/isaac-sim ROX PVC mount.")
     if storage["isaac_sim"]["writable"]:
-        issue("warn", "isaac_ro_writable", "/opt/isaac-sim is writable; it should be a read-only PVC.",
-              "Do not write there; confirm the mount is read-only.")
+        issue("warn", "isaac_ro_writable", f"{isaac_path} is writable; it should be a read-only ROX PVC.",
+              "Do not write there; confirm readOnly: true on the PVC mount.")
     if storage["isaac_sim"]["portable_txt"]:
         issue("warn", "portable_txt", "kit/portable.txt present: standalone scripts must pass --portable-root.",
               "Use launch-isaac-sim, or pass --portable-root $ISAAC_KIT_PORTABLE_ROOT in SimulationApp extra_args.")
     if storage["assets"]["exists"] and not (storage["assets"]["has_isaac_dir"] and storage["assets"]["has_nvidia_dir"]):
         issue("warn", "assets_incomplete", "Asset root lacks Isaac/ or NVIDIA/.",
-              "Point ISAACSIM_ASSET_ROOT at the versioned root that contains both.")
+              "Point ISAACSIM_ASSET_ROOT at the versioned root (e.g. /opt/isaac-assets) that contains both.")
     if pod and not storage["assets"]["exists"] and not env.get("ISAACSIM_ASSET_ROOT"):
-        issue("warn", "no_assets", "No offline asset pack and no ISAACSIM_ASSET_ROOT; loads will try the network.",
-              "Mount isaac-sim-assets or set ISAACSIM_ASSET_ROOT.")
+        issue("warn", "no_assets", "No offline asset pack (/opt/isaac-assets) and no ISAACSIM_ASSET_ROOT; loads will try the network.",
+              "Mount isaac-assets-rox at /opt/isaac-assets or set ISAACSIM_ASSET_ROOT.")
+    if pod and storage["robot_skills"]["writable"]:
+        issue("warn", "robot_skills_ro_writable", f"{SKILLS_RO} is writable; it should be a read-only ROX PVC.",
+              "Confirm robot-skills-rox is mounted with readOnly: true.")
     if pod and not storage["isaac_user_root"]["writable"]:
         issue("warn", "user_root_unwritable", f"{user_root} is not writable yet (created on first launch).",
-              "Check /home/ubuntu PVC ownership (fsGroup 1000).")
+              "Check /home/dev NAS PVC ownership (UID/GID 1000, fsGroup 1000, OnRootMismatch).")
     shm = storage["dev_shm"]
     if shm.get("total_mb") and shm["free_mb"] < 0.1 * shm["total_mb"]:
         issue("error", "shm_full", f"/dev/shm has only {shm['free_mb']} MB free.",
@@ -257,11 +368,15 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
             pass
     fastrtps_file = env.get("FASTRTPS_DEFAULT_PROFILES_FILE")
     fastdds_file = env.get("FASTDDS_DEFAULT_PROFILES_FILE")
+    fastdds_profile = env.get("ROS_FASTDDS_PROFILE", "localhost")
     legacy_fastdds_present = os.path.isfile(_p(fs_root, LEGACY_FASTDDS_XML))
+    fastdds_shm_present = os.path.isfile(_p(fs_root, FASTDDS_SHM_XML))
     ros2 = {
         "ros_distro": env.get("ROS_DISTRO"), "rmw": env.get("RMW_IMPLEMENTATION"),
         "discovery_range": env.get("ROS_AUTOMATIC_DISCOVERY_RANGE"),
+        "fastdds_profile": fastdds_profile,
         "fastdds_localhost_xml": os.path.isfile(_p(fs_root, FASTDDS_LOCALHOST_XML)),
+        "fastdds_shm_xml": fastdds_shm_present,
         "legacy_fastdds_xml": legacy_fastdds_present,
         "fastrtps_default_profiles_file": fastrtps_file,
         "fastdds_default_profiles_file": fastdds_file,
@@ -283,7 +398,7 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
               "robot-infra defaults to rmw_fastrtps_cpp (or rmw_cyclonedds_cpp / rmw_zenoh_cpp).")
     if ros2["discovery_range"] == "LOCALHOST":
         issue("warn", "legacy_discovery_localhost",
-              "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST is legacy; minimal Pod uses SUBNET with fastdds-localhost.xml.",
+              "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST is legacy; v3.0 Pod uses SUBNET with fastdds-localhost.xml.",
               "Set ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET.")
     elif pod and ros2["discovery_range"] not in (None, "SUBNET"):
         issue("warn", "unexpected_discovery_range",
@@ -296,6 +411,10 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
     if pod and ros2["rmw"] in (None, "rmw_fastrtps_cpp") and not ros2["fastdds_localhost_xml"]:
         issue("warn", "no_fastdds_localhost_xml", f"{FASTDDS_LOCALHOST_XML} not found.",
               "Image config missing; FastDDS may use multicast or SHM on a pod NIC.")
+    if fastdds_profile == "shm" and not fastdds_shm_present:
+        issue("warn", "no_fastdds_shm_xml",
+              f"ROS_FASTDDS_PROFILE=shm set but {FASTDDS_SHM_XML} not found.",
+              f"Use default ROS_FASTDDS_PROFILE=localhost ({FASTDDS_LOCALHOST_XML}) or ensure {FASTDDS_SHM_XML} is installed.")
     if pod and ros2["rmw"] == "rmw_cyclonedds_cpp" and not ros2["cyclonedds_xml"]:
         issue("warn", "no_cyclone_xml", f"{CYCLONE_XML} not found.",
               "Image config missing; DDS may use multicast on a pod NIC.")
@@ -309,8 +428,10 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
         issue("warn", "bridge_active_peer", f"ros-bridge is in {mode} mode (target {bridge_meta.get('TARGET', '?')}).",
               "Command topics may reach another Pod or robot; check ALLOW before any motion.")
 
-    ports = {name: {"host": "127.0.0.1", "port": port, "open": probe_remote("127.0.0.1", port)}
-             for name, port in SERVICE_PORTS.items()}
+    ports = {}
+    for name, default_port in SERVICE_PORTS.items():
+        port = _resolve_port(env, name, default_port)
+        ports[name] = {"host": "127.0.0.1", "port": port, "open": probe_remote("127.0.0.1", port)}
     remote_open = ports["isaac_remote"]["open"]
     blender_mcp_open = ports["blender_mcp"]["open"]
     if remote_open:
@@ -325,8 +446,8 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
         actions.append("ISAAC_SKIP_PREFLIGHT=1 ISAAC_DRY_RUN=1 launch-isaac-sim --headless")
     return {"environment": environment, "tools": tools, "gpu": gpu, "storage": storage, "ros2": ros2,
             "ports": ports,
-            "isaac_remote": {"host": "127.0.0.1", "port": REMOTE_PORT, "open": remote_open},
-            "blender_mcp": {"host": "127.0.0.1", "port": BLENDER_MCP_PORT, "open": blender_mcp_open},
+            "isaac_remote": {"host": "127.0.0.1", "port": ports["isaac_remote"]["port"], "open": remote_open},
+            "blender_mcp": {"host": "127.0.0.1", "port": ports["blender_mcp"]["port"], "open": blender_mcp_open},
             "issues": issues, "next_actions": actions}
 
 

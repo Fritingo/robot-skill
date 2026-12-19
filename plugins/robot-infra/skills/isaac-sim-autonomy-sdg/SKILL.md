@@ -6,7 +6,7 @@ description: >-
   sensor mounting, render products, Replicator RGB/depth annotators, BasicWriter, occupancy maps,
   and motion generation. 中文觸發: 感測器、相機、光達、IMU、合成資料、Replicator、導航、機械臂運動規劃.
   Not for basic scene/physics/rendering setup (use isaac-sim-scene-sim) or live ROS 2 graph ops
-  (use ros2-bridge-ops).
+  (use ros2-isaac-bridge-ops).
 ---
 
 # Isaac Sim Autonomy, Sensors & SDG
@@ -21,7 +21,7 @@ Prerequisites and Pod environment invariants are in
 python3 ../robot-infra-orchestrator/scripts/env_preflight.py --pretty
 ```
 
-Confirm `+gfx` MIG slice, NVIDIA Vulkan ICD, and `sharedIsaacAssetsPvc` at `/opt/isaac-sim-assets`
+Confirm `+gfx` MIG slice, NVIDIA Vulkan ICD, and `isaac-assets-rox` at `/opt/isaac-assets`
 (`ISAACSIM_ASSET_ROOT`); in air-gap, never use `s3://` or `omniverse://`, and point any VLM
 captioning (`vlm-scene-captioning`) at an internal/local VLM endpoint.
 

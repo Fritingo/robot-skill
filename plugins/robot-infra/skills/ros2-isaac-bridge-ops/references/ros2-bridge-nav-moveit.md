@@ -1,19 +1,19 @@
 # ROS 2 Jazzy + Isaac Sim Bridge, Nav2, MoveIt 2
 
-## Environment & FastDDS (`robot-infra` `main`)
+## Environment & FastDDS (`robot-infra` v3.0)
 
-1. Host Pod defaults (`/etc/profile.d/99-robotics-env.sh`):
+1. Host Pod defaults (`/etc/profile.d/99-robotics-env.sh`, fixed `dev` UID 1000):
    - `ROS_DISTRO=jazzy`, `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`
    - `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`
    - `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml`
    - `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` (strict `127.0.0.1` UDPv4-only,
-     no SHM, 16 MB buffers, `<useBuiltinTransports>false</useBuiltinTransports>`; optional `ROS_FASTDDS_PROFILE=shm` for same-Pod only)
-   - `DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`
-2. Outer <-> inner Rootless Docker: run inner ROS 2 / Isaac containers with
-   `docker run --network=host` and pass matching `ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`,
-   `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, and `/etc/ros/fastdds-localhost.xml`.
+     no SHM, 16 MB buffers, `<useBuiltinTransports>false</useBuiltinTransports>`; outer-Pod-only opt-in `ROS_FASTDDS_PROFILE=shm` -> `/etc/ros/fastdds-shm.xml`)
+   - `DOCKER_HOST=unix:///run/user/1000/podman.sock`
+2. Outer <-> inner Rootless Podman (`mig-podman`): run inner ROS 2 / Isaac containers with
+   `mig-podman run --network=host` and pass matching `ROS_DOMAIN_ID`, `RMW_IMPLEMENTATION`,
+   `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, and `/etc/ros/fastdds-localhost.xml` (UDPv4-only without SHM).
 3. Multi-tenant air-gap isolation: each tenant pod has a dedicated `ROS_DOMAIN_ID` and
-   Kubernetes `NetworkPolicy` blocking cross-pod DDS/network traffic.
+   zero-interference Kubernetes `NetworkPolicy` (`part-of: robot-infra` + `component: tenant`) blocking cross-pod DDS/network traffic.
 4. Never export `LD_LIBRARY_PATH` inside a running Isaac Sim. Fix the parent shell, relaunch.
    Do not mix Isaac's bundled `ros2.core/jazzy/lib` with a different system distro.
 5. Enable the bridge: `ISAAC_ENABLE_ROS2_BRIDGE=1` or `--enable isaacsim.ros2.bridge`.
@@ -95,5 +95,6 @@ any run you may need to replay with `--clock`.
 ### MoveIt 2 Jazzy + External GPU Planner (Rootless Podman Decoupled Pattern)
 Because upstream `isaac_ros_cumotion` lacks a native ROS 2 Jazzy MoveIt 2 plugin, run the GPU motion planner in an inner rootless `mig-podman` container (`--network=host`) and bridge it to outer Isaac Sim 6.2 + MoveIt 2 + RViz2:
 - **FastDDS**: Both inner container and outer Pod must use `127.0.0.1` UDPv4-only (`fastdds-localhost.xml`, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, no SHM).
+- **B3 + NAS JIT Cache**: Under v3.0, `/home/dev/.cache` (`10Gi` `emptyDir`) is ephemeral; mount `/home/dev/.local/curobo_cache/{warp,curobo}` (persistent NAS) or set `WARP_CACHE_DIR` / `CUROBO_CACHE_DIR` to avoid cold Warp/cuRobo JIT recompilation across Pod restarts.
 - **Interfaces**: Inner planner reads `/joint_states` and `/clock`, validates collisions via MoveIt `/check_state_validity`, and executes trajectories via `/arm_controller/follow_joint_trajectory`.
 - **SSOT**: Share `robot_spec.yaml` + `scenario_targets.yaml` across both inner planner and outer MoveIt 2 / Isaac Sim.

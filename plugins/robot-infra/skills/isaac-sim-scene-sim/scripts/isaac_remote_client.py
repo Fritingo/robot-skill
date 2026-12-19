@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import os
 import socket
 import sys
 
@@ -187,7 +188,7 @@ def build_payload(args: argparse.Namespace) -> str:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Loopback client for the Isaac Sim python_server.")
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8226)
+    ap.add_argument("--port", type=int, default=int(os.environ.get("ISAAC_SIM_API_PORT", "8226")))
     ap.add_argument("--timeout", type=float, default=30.0, help="socket timeout in seconds")
     ap.add_argument("--dry-run", action="store_true", help="print the payload, do not connect")
     ap.add_argument("--allow-non-loopback", action="store_true", help="permit a non-loopback host (unsafe)")
@@ -200,7 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
     pi_p = sub.add_parser("prim-info", help="inspect a USD prim's type, schemas, and children")
     pi_p.add_argument("--prim", required=True, help="USD prim path, e.g. /World/Robot")
     ar_p = sub.add_parser("set-asset-root", help="set ISAACSIM_ASSET_ROOT and persistent asset root")
-    ar_p.add_argument("--path", required=True, help="local asset root directory")
+    ar_p.add_argument("--path", required=True, help="local asset root directory (e.g. /opt/isaac-assets)")
     cl_p = sub.add_parser("console-log", help="tail the latest Kit console log")
     cl_p.add_argument("--lines", type=int, default=50, help="number of trailing lines")
     sc = sub.add_parser("sim-control", help="timeline control")

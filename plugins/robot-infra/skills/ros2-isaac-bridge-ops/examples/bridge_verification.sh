@@ -7,21 +7,29 @@ set -u
 section() { printf '\n== %s ==\n' "$1"; }
 show() { printf '%-34s %s\n' "$1" "${2:-<unset>}"; }
 
-section "ROS 2 FastDDS & multi-tenant environment"
+section "ROS 2 FastDDS & multi-tenant v3.0 environment"
 show ROS_DISTRO "${ROS_DISTRO:-}"
 show RMW_IMPLEMENTATION "${RMW_IMPLEMENTATION:-}"
 show ROS_DOMAIN_ID "${ROS_DOMAIN_ID:-}"
 show ROS_AUTOMATIC_DISCOVERY_RANGE "${ROS_AUTOMATIC_DISCOVERY_RANGE:-}"
+show ROS_FASTDDS_PROFILE "${ROS_FASTDDS_PROFILE:-localhost}"
 show FASTRTPS_DEFAULT_PROFILES_FILE "${FASTRTPS_DEFAULT_PROFILES_FILE:-}"
 show FASTDDS_DEFAULT_PROFILES_FILE "${FASTDDS_DEFAULT_PROFILES_FILE:-}"
 show DOCKER_HOST "${DOCKER_HOST:-}"
 show AMENT_PREFIX_PATH "${AMENT_PREFIX_PATH:+set}"
 
-for xml in /etc/ros/fastdds-localhost.xml; do
+for xml in /etc/ros/fastdds-localhost.xml /etc/ros/fastdds-shm.xml /etc/containers/registries.conf; do
   if [ -f "$xml" ]; then
     echo "$xml: present"
   else
     echo "$xml: MISSING"
+  fi
+done
+for ro_dir in /opt/isaac-assets /opt/robot-skills; do
+  if [ -d "$ro_dir" ]; then
+    echo "$ro_dir: present"
+  else
+    echo "$ro_dir: MISSING"
   fi
 done
 

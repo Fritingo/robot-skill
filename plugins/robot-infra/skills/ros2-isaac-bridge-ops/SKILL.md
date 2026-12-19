@@ -7,7 +7,7 @@ description: >-
   per-tenant ROS_DOMAIN_ID + K8s NetworkPolicy isolation, MoveIt 2, Nav2, /clock and
   use_sim_time, QoS/TF checks, and bounded cmd_vel/joint_command.
   中文觸發: ROS 2 除錯、topic 收不到、/clock 不動、QoS 不相容、MoveIt 2、機器人移動.
-  Not for authoring Isaac Sim scenes (use isaac-sim-usd-authoring) or Blender USD export.
+  Not for authoring Isaac Sim scenes (use isaac-sim-scene-sim) or Blender USD export.
 ---
 
 # ROS 2 & Isaac Sim Bridge Operations
@@ -52,17 +52,18 @@ bash examples/bridge_verification.sh
 python3 scripts/ros2_live_probe.py snapshot
 ```
 
-`robot-infra` `main` defaults (`/etc/profile.d/99-robotics-env.sh`):
+`robot-infra` v3.0 defaults (`/etc/profile.d/99-robotics-env.sh`, fixed `dev` UID 1000):
 - `ROS_DISTRO=jazzy`, `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`
 - `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` and
   `FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` (strict `127.0.0.1` UDPv4-only,
-  no SHM). `ROS_FASTDDS_PROFILE=shm` works for outer same-Pod ROS 2 nodes, while outer↔inner
-  `mig-podman` **MUST** keep `/etc/ros/fastdds-localhost.xml` (UDPv4-only without SHM).
-- Per-tenant `ROS_DOMAIN_ID` + Kubernetes `NetworkPolicy` isolation (pods are air-gapped; no
-  cross-pod DDS discovery).
-- Outer <-> inner Rootless Docker (`DOCKER_HOST=unix:///run/user/$(id -u)/podman.sock`): run
-  inner ROS 2 / Isaac containers with `docker run --network=host` and matching
+  no SHM). `ROS_FASTDDS_PROFILE=shm` (`/etc/ros/fastdds-shm.xml`, 64MB Zero-Copy) works for outer
+  same-Pod ROS 2 nodes only; outer↔inner `mig-podman` **MUST** keep `/etc/ros/fastdds-localhost.xml`
+  unless `MIG_PODMAN_SHARE_IPC=1`.
+- Per-tenant `ROS_DOMAIN_ID` + zero-interference Kubernetes `NetworkPolicy` (`part-of: robot-infra`
+  + `component: tenant`; pods are air-gapped, no cross-pod DDS discovery).
+- Outer <-> inner Rootless Podman (`DOCKER_HOST=unix:///run/user/1000/podman.sock`): run
+  inner ROS 2 / Isaac containers with `mig-podman run --network=host` and matching
   `FASTRTPS_DEFAULT_PROFILES_FILE`, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, and `ROS_DOMAIN_ID`.
 
 ## Probes (all bounded by `--timeout`, default 5 s)

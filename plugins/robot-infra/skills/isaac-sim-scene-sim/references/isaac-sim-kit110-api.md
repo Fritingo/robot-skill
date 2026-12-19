@@ -47,7 +47,7 @@ def close_app():
 
 ## 4. Offline Assets & Multi-Tenant Air-Gap Environment
 
-- **Shared RO Assets**: Mount `sharedIsaacAssetsPvc` at `/opt/isaac-sim-assets` (`ISAACSIM_ASSET_ROOT`);
+- **Shared RO Assets**: Mount `isaac-assets-rox` at `/opt/isaac-assets` (`ISAACSIM_ASSET_ROOT`, legacy fallback `/opt/isaac-sim-assets`);
   use `get_assets_root_path()`. Never hardcode `s3://`, `omniverse://`, `/home/<user>/`, or private IPs.
 - **Selkies `LD_PRELOAD` Interposers**: Keep `SELKIES_ENABLE_INTERPOSERS=false` (Pod default) so
   `selkies_input_interposer.so` does not intercept `__xstat` and cause `libnvidia-ngx` SIGSEGV during

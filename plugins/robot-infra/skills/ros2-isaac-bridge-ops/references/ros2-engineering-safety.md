@@ -53,7 +53,7 @@ Source YAML is not proof of loaded parameters. Resolve:
 
 ## Multi-tenant air-gap NetworkPolicy boundaries
 
-- Each tenant pod is isolated by Kubernetes `NetworkPolicy` and a dedicated `ROS_DOMAIN_ID`, with FastDDS restricted to `127.0.0.1` UDPv4-only (`/etc/ros/fastdds-localhost.xml`).
+- Each tenant pod is isolated by zero-interference Kubernetes `NetworkPolicy` (`app.kubernetes.io/part-of: robot-infra` + `app.kubernetes.io/component: tenant`) and a dedicated `ROS_DOMAIN_ID`, with FastDDS restricted to `127.0.0.1` UDPv4-only (`/etc/ros/fastdds-localhost.xml`).
 - External bridges or non-local actuation paths cross a trust boundary: `safe-move` and `joint-cmd` refuse while an external bridge is active unless `--allow-bridged-actuation` is passed with explicit operator authorization.
 
 ## Verification levels (L0–L6)

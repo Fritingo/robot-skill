@@ -1,4 +1,4 @@
-"""Unit tests for the robot-infra v2.0.0 plugin and its scripts (standard library only).
+"""Unit tests for the robot-infra v3.3.0 plugin and its scripts (standard library only).
 
 Run:  python3 -W error::ResourceWarning -m unittest discover -s tests -v
 """
@@ -270,8 +270,8 @@ class Preflight(unittest.TestCase):
             write(os.path.join(d, "opt/isaac-sim/isaac-sim.sh"), "#!/bin/sh\n")
             if portable:
                 write(os.path.join(d, "opt/isaac-sim/kit/portable.txt"), "x")
-            os.makedirs(os.path.join(d, "opt/isaac-sim-assets/Isaac"))
-            os.makedirs(os.path.join(d, "opt/isaac-sim-assets/NVIDIA"))
+            os.makedirs(os.path.join(d, "opt/isaac-assets/Isaac"))
+            os.makedirs(os.path.join(d, "opt/isaac-assets/NVIDIA"))
             os.makedirs(os.path.join(d, "dev/shm"))
             if carb:
                 write(os.path.join(d, "dev/shm/carb-1"), "x")
@@ -288,7 +288,7 @@ class Preflight(unittest.TestCase):
             os.makedirs(os.path.join(d, "etc/ros"), exist_ok=True)
             write(os.path.join(d, "etc/ros/fastdds-localhost.xml"), "<profiles/>")
             env = {"HOME": d, "ROS_DISTRO": "jazzy", "RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp",
-                   "ROS_DOMAIN_ID": "11", "AMENT_PREFIX_PATH": "/opt/ros/jazzy", "USER": "ubuntu",
+                   "ROS_DOMAIN_ID": "11", "AMENT_PREFIX_PATH": "/opt/ros/jazzy", "USER": "dev",
                    "STATE_DIR": os.path.join(d, "nobridge")}
             return preflight.collect_preflight(
                 env=env, fs_root=d, runner=runner,
@@ -321,6 +321,8 @@ class Preflight(unittest.TestCase):
         self.assertTrue(preflight.vulkan_has_nvidia("deviceName = NVIDIA X"))
         self.assertFalse(preflight.vulkan_has_nvidia("deviceName = llvmpipe"))
         self.assertEqual(preflight.tier_for_mb(None), None)
+        self.assertEqual(preflight.tier_for_mb(16376), "16gb")
+        self.assertEqual(preflight.tier_for_mb(8192), "sub-12gb")
 
     def test_fastdds_default_blender_and_fallback(self):
         with tempfile.TemporaryDirectory() as d:
@@ -337,7 +339,7 @@ class Preflight(unittest.TestCase):
                 "FASTDDS_DEFAULT_PROFILES_FILE": "/etc/ros/fastdds-localhost.xml",
                 "ROS_AUTOMATIC_DISCOVERY_RANGE": "SUBNET",
                 "AMENT_PREFIX_PATH": "/opt/ros/jazzy",
-                "USER": "ubuntu",
+                "USER": "dev",
             }
             r = preflight.collect_preflight(
                 env=env,
@@ -401,7 +403,7 @@ class Preflight(unittest.TestCase):
             self.assertFalse(r_empty["environment"]["tun_device_present"])
 
             os.makedirs(os.path.join(d, "etc"), exist_ok=True)
-            write(os.path.join(d, "etc/subuid"), "ubuntu:100000:65536\n")
+            write(os.path.join(d, "etc/subuid"), "dev:100000:65536\n")
             os.makedirs(os.path.join(d, "dev/net"), exist_ok=True)
             write(os.path.join(d, "dev/net/tun"), "")
             r_present = preflight.collect_preflight(
@@ -438,7 +440,7 @@ class RemoteClient(unittest.TestCase):
         for sub, args, needle in (
             ("open-stage", ["--usd", "/tmp/scene.usd"], "open_stage"),
             ("prim-info", ["--prim", "/World/Robot"], "/World/Robot"),
-            ("set-asset-root", ["--path", "/opt/isaac-sim-assets"], "asset_root"),
+            ("set-asset-root", ["--path", "/opt/isaac-assets"], "asset_root"),
             ("console-log", ["--lines", "20"], "20"),
         ):
             rc, out = call_main(remote, ["--dry-run", sub, *args])
@@ -756,3 +758,137 @@ class V310ProductionGates(unittest.TestCase):
         with open(os.path.join(PLUGIN, "skills/ros2-isaac-bridge-ops/examples/bridge_verification.sh"), encoding="utf-8") as fh:
             bvs = fh.read()
         self.assertNotIn("{{.ServerVersion}}", bvs)
+
+
+class V330InfraV3Alignment(unittest.TestCase):
+    def test_plugin_version_is_330(self) -> None:
+        with open(os.path.join(PLUGIN, "plugin.json"), encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        self.assertEqual(manifest["version"], "3.3.0")
+
+    def test_preflight_v3_b3_nas_xrdp_ssh_and_fastdds_shm(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "opt/isaac-assets/Isaac"))
+            os.makedirs(os.path.join(d, "opt/isaac-assets/NVIDIA"))
+            os.makedirs(os.path.join(d, "opt/robot-skills"))
+            os.makedirs(os.path.join(d, "etc/containers"))
+            write(os.path.join(d, "etc/containers/registries.conf"), 'unqualified-search-registries = ["registry.internal:5000"]\n')
+            write(
+                os.path.join(d, "etc/containers/storage.conf"),
+                '[storage]\ndriver = "overlay"\nrunroot = "/run/user/1000/containers"\ngraphroot = "/home/dev/.local/share/containers/storage"\n',
+            )
+            os.makedirs(os.path.join(d, "etc/ros"))
+            write(os.path.join(d, "etc/ros/fastdds-localhost.xml"), "<profiles/>")
+            os.makedirs(os.path.join(d, "etc/xrdp"))
+            write(os.path.join(d, "etc/xrdp/key.pem"), "static-bad")
+            dyn_key = write(os.path.join(d, "run/user/1000/xrdp/key.pem"), "dyn")
+            os.chmod(dyn_key, 0o644)
+            os.makedirs(os.path.join(d, "dev/shm"))
+
+            probed: list[int] = []
+
+            def fake_probe(host: str, port: int) -> bool:
+                probed.append(port)
+                return port in (2299, 3390)
+
+            env = {
+                "HOME": d,
+                "USER": "dev",
+                "SSH_PORT": "2299",
+                "SELKIES_ENABLE_HTTPS": "true",
+                "ROS_FASTDDS_PROFILE": "shm",
+                "ROS_AUTOMATIC_DISCOVERY_RANGE": "SUBNET",
+                "ROS_DOMAIN_ID": "5",
+            }
+            r = preflight.collect_preflight(
+                env=env, fs_root=d, runner=lambda cmd, t: (1, ""),
+                which=lambda t: None, probe_remote=fake_probe,
+            )
+            self.assertNotIn("wayland_display", r["environment"])
+            self.assertIn("rdp_ws", r["ports"])
+            self.assertNotIn("xrdp_ws", r["ports"])
+            self.assertEqual(r["ports"]["ssh"]["port"], 2299)
+            self.assertTrue(r["ports"]["ssh"]["open"])
+            self.assertTrue(r["ports"]["rdp_ws"]["open"])
+            self.assertIn(2299, probed)
+            self.assertEqual(r["storage"]["assets"]["path"], "/opt/isaac-assets")
+            self.assertTrue(r["storage"]["robot_skills"]["exists"])
+            self.assertTrue(r["storage"]["registries_conf"]["exists"])
+            self.assertTrue(r["storage"]["storage_conf"]["b3_overlay"])
+            self.assertEqual(r["ros2"]["fastdds_profile"], "shm")
+            issue_codes = {i["code"] for i in r["issues"]}
+            self.assertIn("static_xrdp_key_present", issue_codes)
+            self.assertIn("xrdp_key_permissions", issue_codes)
+            self.assertIn("selkies_https_enabled", issue_codes)
+            self.assertIn("no_fastdds_shm_xml", issue_codes)
+            user_root_issues = [i for i in r["issues"] if i["code"] == "user_root_unwritable"]
+            self.assertTrue(user_root_issues)
+            self.assertIn("/home/dev", user_root_issues[0]["fix"])
+            self.assertNotIn("/home/ubuntu", user_root_issues[0]["fix"])
+
+            # Mode 0600 dynamic key + no static key + fastdds-shm.xml clears those warnings
+            os.unlink(os.path.join(d, "etc/xrdp/key.pem"))
+            os.chmod(dyn_key, 0o600)
+            write(os.path.join(d, "etc/ros/fastdds-shm.xml"), "<profiles/>")
+            env["SELKIES_ENABLE_HTTPS"] = "false"
+            r2 = preflight.collect_preflight(
+                env=env, fs_root=d, runner=lambda cmd, t: (1, ""),
+                which=lambda t: None, probe_remote=lambda h, p: False,
+            )
+            issue_codes2 = {i["code"] for i in r2["issues"]}
+            for cleared in ("static_xrdp_key_present", "xrdp_key_permissions", "selkies_https_enabled", "no_fastdds_shm_xml"):
+                self.assertNotIn(cleared, issue_codes2)
+
+    def test_preflight_legacy_assets_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "opt/isaac-sim-assets/Isaac"))
+            os.makedirs(os.path.join(d, "opt/isaac-sim-assets/NVIDIA"))
+            r = preflight.collect_preflight(
+                env={"HOME": d, "USER": "dev"}, fs_root=d,
+                runner=lambda cmd, t: (1, ""), which=lambda t: None, probe_remote=lambda h, p: False,
+            )
+            self.assertEqual(r["storage"]["assets"]["path"], "/opt/isaac-sim-assets")
+            self.assertTrue(r["storage"]["assets"]["exists"])
+
+    def test_report_gate_allows_fixed_dev_home_but_rejects_other_users(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            os.makedirs(os.path.join(td, ".git"))
+            os.makedirs(os.path.join(td, "doc"))
+            ok_rep = write(os.path.join(td, "doc", "ok.md"), "Keys live at `/home/dev/.ssh/host_keys`.\n")
+            bad_rep = write(os.path.join(td, "doc", "bad.md"), "Workspace `/home/ubuntu/ws` and `/home/dio/repo`.\n")
+            self.assertNotIn("report-hardcoded-path", codes(validate.check_report(ok_rep)))
+            self.assertIn("report-hardcoded-path", codes(validate.check_report(bad_rep)))
+
+    def test_live_probe_defaults_to_dev_and_tracks_fastdds_profile(self) -> None:
+        self.assertIn("ROS_FASTDDS_PROFILE", probe.RUN_ENV_KEYS)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            st = probe.bridge_state()
+        self.assertEqual(st["state_dir"], "/tmp/ros-bridge-dev")
+
+    def test_no_stale_v2_leftovers_in_plugin(self) -> None:
+        forbidden = (
+            "labwc",
+            "strictUnprivileged",
+            "cronjob-idle-reclaimer",
+            "secret-ssh-hostkeys",
+            "charts/robot-infra",
+            "render-users.sh",
+            "verify-helm-scope.sh",
+            "/home/ubuntu",
+            "/home/dio",
+            "idleReclaim",
+        )
+        hits = []
+        for d, _dirs, files in os.walk(PLUGIN):
+            if "__pycache__" in d:
+                continue
+            for f in files:
+                if not f.endswith((".md", ".py", ".sh", ".json")):
+                    continue
+                p = os.path.join(d, f)
+                with open(p, encoding="utf-8", errors="ignore") as fh:
+                    txt = fh.read()
+                for token in forbidden:
+                    if token in txt:
+                        hits.append((os.path.relpath(p, ROOT), token))
+        self.assertEqual(hits, [], f"Stale v2 leftovers found: {hits}")

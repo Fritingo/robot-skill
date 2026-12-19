@@ -24,7 +24,8 @@ import time
 MAX_DURATION_S = 10.0
 ZERO_TWIST = "{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}"
 RUN_ENV_KEYS = ["ROS_DISTRO", "ROS_DOMAIN_ID", "RMW_IMPLEMENTATION",
-                "ROS_AUTOMATIC_DISCOVERY_RANGE", "FASTRTPS_DEFAULT_PROFILES_FILE",
+                "ROS_AUTOMATIC_DISCOVERY_RANGE", "ROS_FASTDDS_PROFILE",
+                "FASTRTPS_DEFAULT_PROFILES_FILE",
                 "FASTDDS_DEFAULT_PROFILES_FILE", "DOCKER_HOST", "AMENT_PREFIX_PATH"]
 
 
@@ -53,7 +54,7 @@ def parse_clock(text: str) -> float | None:
 
 
 def analyze_qos_info(text: str) -> dict:
-    """Parse `ros2 topic info -v` output and report CycloneDDS-relevant incompatibilities."""
+    """Parse `ros2 topic info -v` output and report FastDDS/DDS-relevant incompatibilities."""
     pubs: list[dict] = []
     subs: list[dict] = []
     section = None
@@ -111,7 +112,7 @@ def pid_alive(pid: int) -> bool:
 
 
 def bridge_state(state_dir: str | None = None) -> dict:
-    user = os.environ.get("USER") or os.environ.get("USERNAME") or "ubuntu"
+    user = os.environ.get("USER") or os.environ.get("USERNAME") or "dev"
     state_dir = state_dir or os.environ.get("STATE_DIR") or f"/tmp/ros-bridge-{user}"
     meta: dict = {}
     try:

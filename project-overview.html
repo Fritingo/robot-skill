@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>robot-skill v3.0.0 — Blender 4.5 + Isaac Sim + ROS 2 Jazzy + MoveIt 2</title>
+  <title>robot-skill v3.3.0 — Blender 4.5 + Isaac Sim 6.2 + ROS 2 Jazzy + MoveIt 2</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -119,21 +119,22 @@
   <header>
     <div class="container">
       <div class="badge-row">
-        <span class="badge">v3.0.0</span>
-        <span class="badge">Fritingo/robot-infra v6</span>
+        <span class="badge">v3.3.0</span>
+        <span class="badge">Fritingo/robot-infra v3.0.0</span>
+        <span class="badge">robot-curobo v1.2.0</span>
         <span class="badge">Isaac Sim 6.2</span>
         <span class="badge">ROS 2 Jazzy</span>
         <span class="badge">Blender 4.5 + MCP</span>
         <span class="badge">Air-Gapped Single HTML</span>
       </div>
-      <h1>robot-skill v3.0.0 互動技術手冊</h1>
-      <p class="subtitle">針對 Fritingo/robot-infra（minimal 多租戶氣隙架構、FastDDS 127.0.0.1 UDPv4-only、Rootless Docker --network=host、MoveIt 2）設計的 6 技能與 Isaac Sim 能力矩陣。</p>
+      <h1>robot-skill v3.3.0 互動技術手冊</h1>
+      <p class="subtitle">針對 Fritingo/robot-infra v3.0.0（100 租戶 / 4 GPU 節點 / 5 團隊 Namespace / 固定 dev UID 1000 / B3 + NAS 7 重掛載 / XFCE4 X11 無 HTTPS / FastDDS 127.0.0.1 UDPv4-only / Rootless Podman --network=host / MoveIt 2）設計的 6 技能與 Isaac Sim 能力矩陣。</p>
     </div>
   </header>
 
   <nav>
     <div class="container">
-      <a href="#arch">v2 架構</a>
+      <a href="#arch">v3.0 架構</a>
       <a href="#pipeline">Blender → Isaac → ROS 2</a>
       <a href="#skills">6-Skill 互動瀏覽器</a>
       <a href="#matrix">44-Skill 覆蓋矩陣</a>
@@ -143,23 +144,23 @@
 
   <main class="container">
     <section id="arch">
-      <h2>v3.0.0 多租戶氣隙架構總覽</h2>
+      <h2>v3.3.0 多租戶氣隙架構總覽（對齊 robot-infra v3.0.0）</h2>
       <div class="grid">
         <div class="card">
-          <h3>plugins/robot-infra</h3>
-          <p>統一外掛目錄，取代舊版 <code>robot-infra-ros-isaac</code>，支援 Antigravity、Claude Code 與 Codex。</p>
+          <h3>plugins/robot-infra (v3.3.0)</h3>
+          <p>統一外掛目錄，對齊 <code>robot-infra</code> v3.0.0 與 <code>robot-curobo</code> v1.2.0，支援 Antigravity、Claude Code 與 Codex。</p>
         </div>
         <div class="card">
-          <h3>Dual-Flavor &amp; Fast DDS</h3>
-          <p>對齊 <code>Fritingo/robot-infra</code> <code>minimal</code>：FastDDS（<code>rmw_fastrtps_cpp</code>、<code>SUBNET</code>、<code>/etc/ros/fastdds-localhost.xml</code>）、Outer↔Inner Rootless Docker（<code>--network=host</code>）、每租戶 <code>ROS_DOMAIN_ID</code> + K8s <code>NetworkPolicy</code> 與 MoveIt 2 預裝。</p>
+          <h3>B3 + NAS 7 重掛載 &amp; FastDDS</h3>
+          <p>固定 <code>dev</code>（UID 1000）：NAS 持久化 <code>/home/dev</code>（40Gi）與 ROX <code>/opt/isaac-assets</code>、<code>/opt/robot-skills</code>；本機 <code>emptyDir</code> <code>containers</code>（60Gi overlay）與 <code>.cache</code>（10Gi）；FastDDS 預設 <code>/etc/ros/fastdds-localhost.xml</code>（可選 <code>ROS_FASTDDS_PROFILE=shm</code>），零干擾 <code>NetworkPolicy</code> 與零 RBAC。</p>
         </div>
         <div class="card">
-          <h3>Blender 4.5 + MCP</h3>
-          <p>透過 MCP 進行程序化建模、材質與 USD 匯出前檢查，無縫銜接 Isaac Sim 6.2 場景。</p>
+          <h3>雙 Helm Charts &amp; 唯讀監控</h3>
+          <p><code>charts/robot-platform</code> + <code>charts/robot-workspace</code> 由 <code>fleet/{teams.yaml,tenants.csv}</code> 渲染並經 <code>verify-deploy.sh</code> 稽核；XFCE4 X11 無 HTTPS、動態 XRDP TLS（<code>0600</code>）與唯讀 Prometheus/Grafana。</p>
         </div>
         <div class="card">
-          <h3>44-Skill 6.2 對齊</h3>
-          <p>完整對齊 <code>isaac-sim/IsaacSim</code> <code>release/6.2/skills</code>，涵蓋場景、物理、Replicator SDG 與 ROS 2 Bridge。</p>
+          <h3>Blender 4.5 + Isaac Sim 6.2</h3>
+          <p>Blender MCP（<code>9876</code>）與 <code>COL_Collision</code> QA 銜接 <code>isaac-sim/IsaacSim</code> <code>release/6.2</code> 44 技能，涵蓋場景、物理、Replicator SDG 與 ROS 2 Bridge。</p>
         </div>
       </div>
     </section>
@@ -200,7 +201,7 @@
       <input class="search-box" id="matrixSearch" type="search" placeholder="搜尋技能關鍵字（如 usd, replicator, ros2, physx, mig）..." />
       <table>
         <thead>
-          <tr><th>所屬 v2 Skill</th><th>覆蓋的 Isaac Sim 6.2 / Infra 能力（共 44 項）</th></tr>
+          <tr><th>所屬 v3.3 Skill</th><th>覆蓋的 Isaac Sim 6.2 / Infra 能力（共 44 項）</th></tr>
         </thead>
         <tbody id="matrixBody"></tbody>
       </table>
@@ -222,25 +223,25 @@ bash install.sh --target antigravity</pre>
 powershell -ExecutionPolicy Bypass -File install.ps1 -Target antigravity</pre>
         </div>
         <div class="card copy-wrap">
-          <h3>離線 Docker Bundle（v2）</h3>
-          <button class="copy-btn" data-copy="docker pull fritingo/robot-skill:v3-bundle&#10;CID=$(docker create fritingo/robot-skill:v3-bundle)&#10;docker cp &quot;${CID}:/opt/bundle/robot-skill-v3-bundle.zip&quot; ./robot-skill-v3-bundle.zip&#10;docker rm -f &quot;$CID&quot; >/dev/null">複製</button>
-          <pre>docker pull fritingo/robot-skill:v3-bundle
-CID=$(docker create fritingo/robot-skill:v3-bundle)
+          <h3>離線 Docker Bundle（v3.3.0）</h3>
+          <button class="copy-btn" data-copy="docker pull fritingo/robot-skill:v3.3.0&#10;CID=$(docker create fritingo/robot-skill:v3.3.0)&#10;docker cp &quot;${CID}:/opt/bundle/robot-skill-v3-bundle.zip&quot; ./robot-skill-v3-bundle.zip&#10;docker rm -f &quot;$CID&quot; >/dev/null">複製</button>
+          <pre>docker pull fritingo/robot-skill:v3.3.0
+CID=$(docker create fritingo/robot-skill:v3.3.0)
 docker cp "${CID}:/opt/bundle/robot-skill-v3-bundle.zip" ./robot-skill-v3-bundle.zip
 docker rm -f "$CID" >/dev/null</pre>
         </div>
         <div class="card copy-wrap">
           <h3>L0–L1 驗證</h3>
-          <button class="copy-btn" data-copy="python3 -m unittest discover -s tests -v&#10;python3 plugins/robot-infra/skills/robot-infra-orchestrator/scripts/validate_isaac_ros.py --plugin-dir plugins/robot-infra">複製</button>
+          <button class="copy-btn" data-copy="python3 -m unittest discover -s tests -v&#10;python3 plugins/robot-infra/skills/robot-infra-orchestrator/scripts/validate_isaac_ros.py --plugin-dir plugins/robot-infra --strict">複製</button>
           <pre>python3 -m unittest discover -s tests -v
-python3 plugins/robot-infra/skills/robot-infra-orchestrator/scripts/validate_isaac_ros.py --plugin-dir plugins/robot-infra</pre>
+python3 plugins/robot-infra/skills/robot-infra-orchestrator/scripts/validate_isaac_ros.py --plugin-dir plugins/robot-infra --strict</pre>
         </div>
       </div>
     </section>
   </main>
 
   <footer>
-    Fritingo/robot-skill v3.0.0 · 單檔純 HTML（零外部 CDN 依賴，支援完全離線環境）
+    Fritingo/robot-skill v3.3.0 · 對齊 robot-infra v3.0.0 &amp; robot-curobo v1.2.0 · 單檔純 HTML（零外部 CDN 依賴，支援完全離線環境）
   </footer>
 
   <script>

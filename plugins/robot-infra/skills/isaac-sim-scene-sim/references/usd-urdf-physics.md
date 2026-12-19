@@ -33,8 +33,7 @@ px_scene.CreateTimeStepsPerSecondAttr().Set(60)
 
 - **XACRO**: expand with `xacro` CLI first (or import from a running `robot_state_publisher`), then
   import the resulting URDF.
-- **URDF**: use `isaacsim.asset.importer.urdf` (`URDFCreateImportConfig`, `URDFParseFile`,
-  `URDFImportRobot`). Enable `fix_base` for fixed-base manipulators; disable for mobile bases.
+- **URDF**: use `isaacsim.asset.importer.urdf` (`URDFImporter`, `URDFImporterConfig`; select `variantSet "Physics" = "physx"` on the imported root prim). Enable `fix_base` for fixed-base manipulators; disable for mobile bases.
 - **MJCF**: use `isaacsim.asset.importer.mjcf` (`MJCFCreateImportConfig`, `MJCFParseFile`).
 - **Verification**: after import, verify USD loads with no missing references, `PhysicsScene`
   exists, and the robot holds its resting pose for 200 frames with finite velocities.

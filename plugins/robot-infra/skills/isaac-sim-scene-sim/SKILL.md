@@ -7,7 +7,7 @@ description: >-
   with ACES tonemapping, SIGALRM close guard, and remote viewport capture.
   中文觸發: 建立 Isaac Sim 場景、匯入機器人 URDF/USD、物理模擬、無頭渲染、遠端截圖、模擬腳本驗證.
   Not for perception/SDG/navigation/manipulation (use isaac-sim-autonomy-sdg) or live ROS 2 ops
-  (use ros2-bridge-ops).
+  (use ros2-isaac-bridge-ops).
 ---
 
 # Isaac Sim Scene & Simulation
@@ -25,7 +25,7 @@ python3 ../robot-infra-orchestrator/scripts/env_preflight.py --pretty
 ```
 
 Resolve every `error` first (missing `+gfx` MIG slice, no NVIDIA Vulkan ICD, full `/dev/shm`).
-Check `sharedIsaacAssetsPvc` at `/opt/isaac-sim-assets` (`ISAACSIM_ASSET_ROOT`); in air-gap, never use
+Check `isaac-assets-rox` at `/opt/isaac-assets` (`ISAACSIM_ASSET_ROOT`, legacy fallback `/opt/isaac-sim-assets`); in air-gap, never use
 `s3://` or `omniverse://`. Keep `SELKIES_ENABLE_INTERPOSERS=false` (`libnvidia-ngx` SIGSEGV guard).
 For ROS 2, set `ISAAC_ENABLE_ROS2_BRIDGE=1` (strips `/opt/ros/*` from `LD_LIBRARY_PATH`/`AMENT_PREFIX_PATH`
 while keeping `FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml` and

@@ -32,7 +32,7 @@ Rules:
 
 ## 3. Air-Gap & VLM Captioning Constraints
 
-- **Offline Assets**: Use `sharedIsaacAssetsPvc` mounted at `/opt/isaac-sim-assets` (`ISAACSIM_ASSET_ROOT`);
+- **Offline Assets**: Use `isaac-assets-rox` mounted at `/opt/isaac-assets` (`ISAACSIM_ASSET_ROOT`, legacy fallback `/opt/isaac-sim-assets`);
   never use `s3://` or `omniverse://` URIs in air-gapped Pods.
 - **VLM Scene Captioning**: `vlm-scene-captioning` (from `IsaacSim/main`) requires an internal/local
   VLM endpoint in air-gapped environments; external cloud VLM APIs are unreachable.

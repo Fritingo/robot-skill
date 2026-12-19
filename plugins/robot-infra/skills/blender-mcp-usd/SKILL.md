@@ -6,7 +6,7 @@ description: >-
   headless `blender --background --python`: Director Brief, COL_Visual/COL_Collision,
   validation checklist, screenshot QA review (SHIP/NO-SHIP), and USD export.
   中文觸發: Blender MCP、Blender 匯出 USD、9876、Blender 建機器人模型、USD 材質匯出.
-  Not for live Isaac Sim scene authoring (use isaac-sim-usd-authoring) or ROS 2 graph ops.
+  Not for live Isaac Sim scene authoring (use isaac-sim-scene-sim) or ROS 2 graph ops.
 ---
 
 # Blender MCP & USD Export
