@@ -12,8 +12,8 @@ See `robot-infra/doc/from-zero-deployment-guide.md` for full build/mirror comman
 1. **Production Air-Gap Runtime Images**:
    - **A1. Core Workspace (ALWAYS required)**: `registry.internal:5000/robot-infra/workspace:3.0.0` (built from `robot-infra/Dockerfile`; Docker Hub public tags: `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`).
    - **A2. `robot-local-path` PVC Mode ONLY** (deployed once via `infra/local-path-gpu/local-path-gpu-nodes.yaml`; **NOT needed** in `--containers-mode emptyDir`):
-     - `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` (mirrored from `docker.io/rancher/local-path-provisioner:v0.0.39`) — GPU-isolated local NVMe PVC controller (`PROVISIONER_NAME: robot-infra.io/local-path`).
-     - `registry.internal:5000/library/busybox:1.38-musl` (mirrored from `docker.io/library/busybox:1.38-musl`) — transient helper Pod running `setup` (`mkdir -m 0755` + `chown 1000:1000`) and `teardown` under `/var/lib/robot-local-path`.
+     - `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` (mirrored from `docker.io/rancher/local-path-provisioner:v0.0.39` / `fritingo/robot-infra:local-path-provisioner-v0.0.39`) — GPU-isolated local NVMe PVC controller (`PROVISIONER_NAME: robot-infra.io/local-path`).
+     - `registry.internal:5000/library/busybox:1.38-musl` (mirrored from `docker.io/library/busybox:1.38-musl` / `fritingo/robot-infra:busybox-1.38-musl`) — transient helper Pod running `setup` (`mkdir -m 0755` + `chown 1000:1000`) and `teardown` under `/var/lib/robot-local-path`.
    - **A3. Optional Tenant / Smoke-Test Inner Container Images** (pulled inside Pod via `mig-podman` / `docker compose` through `/etc/containers/registries.conf`):
      - `registry.internal:5000/robot-curobo:v2-jazzy` (in-Pod default tag: `localhost/robot-curobo:v2-jazzy`; built from `robot-curobo/docker/Dockerfile.curobo` — NOT `fritingo/robot-curobo:v1.2.0`)
      - `registry.internal:5000/library/ubuntu:24.04` (`ubuntu:24.04` — `smoke-test-tenant.sh` Gate A.3 `SMOKE_GPU_IMAGE`)
