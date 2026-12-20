@@ -1,6 +1,6 @@
 # Robot-Infra v3.0 Multi-Tenant Air-Gap Environment Reference
 
-Ground truth from `Fritingo/robot-infra` **v3.0.0** (`SPEC.md`, `doc/from-zero-deployment-guide.md`, `infra/local-path-gpu/local-path-gpu-nodes.yaml`, `config/99-robotics-env.sh`, `config/fastdds-localhost.xml`, `config/fastdds-shm.xml`, `config/storage.conf`, `scripts/launch-isaac-sim`, `scripts/mig-podman`, `scripts/render-fleet.sh`, `scripts/verify-deploy.sh`, `scripts/init-gpu-node.sh`, `scripts/smoke-test-tenant.sh`, `charts/robot-platform/`, `charts/robot-workspace/`, `fleet/{teams.yaml,tenants.csv}`).
+Ground truth from `Fritingo/robot-infra` **v3.0.0** (`SPEC.md`, `doc/01-production-deploy.md`, `infra/local-path-gpu/local-path-gpu-nodes.yaml`, `config/99-robotics-env.sh`, `config/fastdds-localhost.xml`, `config/fastdds-shm.xml`, `config/storage.conf`, `scripts/launch-isaac-sim`, `scripts/mig-podman`, `scripts/render-fleet.sh`, `scripts/verify-deploy.sh`, `scripts/init-gpu-node.sh`, `scripts/smoke-test-tenant.sh`, `charts/robot-platform/`, `charts/robot-workspace/`, `fleet/{teams.yaml,tenants.csv}`).
 
 ## Ecosystem Version Matrix
 - `Fritingo/robot-infra`: **v3.0.0** (`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`; internal mirror `registry.internal:5000/robot-infra/workspace:3.0.0`; dual zero-loop Helm charts `robot-platform` & `robot-workspace` `3.0.0`)
@@ -8,7 +8,7 @@ Ground truth from `Fritingo/robot-infra` **v3.0.0** (`SPEC.md`, `doc/from-zero-d
 - `Fritingo/robot-curobo`: **v1.2.0** (`fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`)
 
 ## Complete Air-Gap Docker Images Inventory
-See `robot-infra/doc/from-zero-deployment-guide.md` for full build/mirror commands (`docker save`/`load`/`push`):
+See `robot-infra/doc/01-production-deploy.md` for full build/mirror commands (`docker save`/`load`/`push`):
 1. **Production Air-Gap Runtime Images**:
    - **A1. Core Workspace (ALWAYS required)**: `registry.internal:5000/robot-infra/workspace:3.0.0` (built from `robot-infra/Dockerfile`; Docker Hub public tags: `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`).
    - **A2. `robot-local-path` PVC Mode ONLY** (deployed once via `infra/local-path-gpu/local-path-gpu-nodes.yaml`; **NOT needed** in `--containers-mode emptyDir`):
@@ -25,7 +25,7 @@ See `robot-infra/doc/from-zero-deployment-guide.md` for full build/mirror comman
 3. **C. External Build-Machine Base Images** (build-time `FROM` ONLY — NOT pulled by K8s cluster):
    - `node:22-slim`, `golang:1.26.12-bookworm`, `ubuntu:24.04` (`robot-infra/Dockerfile`)
    - `ros:jazzy-ros-base` (`robot-curobo/docker/Dockerfile.curobo`)
-   - `busybox:1.38-musl` (`robot-skill/Dockerfile.bundle`, `robot-curobo/Dockerfile.bundle`, `robot-infra/scripts/split-push-b64.sh`)
+   - `busybox:1.38-musl` (`robot-skill/Dockerfile.bundle`, `robot-curobo/Dockerfile.bundle`, `robot-infra/scripts/legacy/split-push-b64.sh`)
 4. **D. Cluster Pre-Existing Infra** (NOT deployed by `robot-infra`): `ingress-nginx`, CoreDNS/`kube-dns`, NVIDIA GPU Operator / `nvidia-device-plugin` / `dcgm-exporter`, Prometheus & Grafana, NAS NFS CSI (`nas-nfs`).
 
 ## Topology, Security & Zero-RBAC Isolation

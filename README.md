@@ -14,7 +14,7 @@
 | `Fritingo/robot-skill` | **v3.3.0** | `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`（離線 Skill Bundle，基底 `busybox:1.38-musl`） | 6 核心技能與 5 支 CLI 靜態/實機預檢工具 (`plugins/robot-infra/`, `version: 3.3.0`) |
 | `Fritingo/robot-curobo` | **v1.2.0** | Skill Bundle: `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`；內層執行映像: `localhost/robot-curobo:v2-jazzy`（`registry.internal:5000/robot-curobo:v2-jazzy`） | 可組合 GPU 運動規劃 (`curobo-podman-motion`)，支援 NAS 持久化 JIT 快取 `/home/dev/.local/curobo_cache/{warp,curobo}` |
 
-### 離線 Air-Gap Docker Images 總覽（詳見 `robot-infra/doc/from-zero-deployment-guide.md`）
+### 離線 Air-Gap Docker Images 總覽（詳見 `robot-infra/doc/01-production-deploy.md`）
 - **A1. 核心工作區（必備）**：`registry.internal:5000/robot-infra/workspace:3.0.0`。
 - **A2. `robot-local-path` 本機 NVMe PVC 模式專用（選配 `emptyDir` 模式免用）**：`registry.internal:5000/rancher/local-path-provisioner:v0.0.39`（單倉鏡像：`fritingo/robot-infra:local-path-provisioner-v0.0.39`，GPU 節點隔離控制器，`PROVISIONER_NAME: robot-infra.io/local-path`）與 `registry.internal:5000/library/busybox:1.38-musl`（單倉鏡像：`fritingo/robot-infra:busybox-1.38-musl`，`/var/lib/robot-local-path` 目錄初始化與 `chown 1000:1000` Helper Pod）。
 - **A3. 選配租戶 / 煙霧測試子容器映像**：`registry.internal:5000/robot-infra/rdp-router:3.0.0`（單一入口多租戶 RDP X.224 路由，`fritingo/robot-infra:rdp-router-3.0.0`，`0/0` CVE）、`registry.internal:5000/robot-curobo:v2-jazzy`、`registry.internal:5000/library/ubuntu:24.04`（`SMOKE_GPU_IMAGE`）、`registry.internal:5000/library/busybox:1.38-musl`（`SMOKE_COMPOSE_IMAGE`，與 A2 共用取代 `alpine:3.20`）、`registry.internal:5000/library/ros:jazzy-ros-base`（`SMOKE_ROS_IMAGE` / `Dockerfile.curobo` 基底）。
@@ -46,7 +46,7 @@
 
 | 來源 | 採用的做法 |
 |---|---|
-| `Fritingo/robot-infra`（**v3.0.0**） | 100 租戶 / 4 GPU 節點 / 5 團隊 Namespace、純 Air-Gap 無 HTTPS（WebRTC `SELKIES_WEBRTC_PUBLIC_IP` 自動帶入 `status.hostIP`）、固定 `dev`（UID 1000）、B3 + NAS 7 重掛載（`/home/dev` 40Gi、`/opt/isaac-assets` & `/opt/robot-skills` ROX、`containers` 60Gi **預設 `robot-local-path` 本機 NVMe PVC / 選配 `emptyDir`**、`.cache` 10Gi `emptyDir`）、雙零迴圈 Helm Charts（`charts/robot-platform` + `charts/robot-workspace`）、`doc/from-zero-deployment-guide.md`、`fleet/{teams.yaml,tenants.csv}` + `scripts/{render-fleet.sh,verify-deploy.sh,init-gpu-node.sh,smoke-test-tenant.sh}`、FastDDS `fastdds-localhost.xml` / `fastdds-shm.xml`、唯讀 Prometheus+Grafana DCGM 監控（`DCGM_FI_DEV_GPU_UTIL`/`DCGM_FI_DEV_FB_USED`/`DCGM_FI_DEV_FB_FREE`） |
+| `Fritingo/robot-infra`（**v3.0.0**） | 100 租戶 / 4 GPU 節點 / 5 團隊 Namespace、純 Air-Gap 無 HTTPS（WebRTC `SELKIES_WEBRTC_PUBLIC_IP` 自動帶入 `status.hostIP`）、固定 `dev`（UID 1000）、B3 + NAS 7 重掛載（`/home/dev` 40Gi、`/opt/isaac-assets` & `/opt/robot-skills` ROX、`containers` 60Gi **預設 `robot-local-path` 本機 NVMe PVC / 選配 `emptyDir`**、`.cache` 10Gi `emptyDir`）、雙零迴圈 Helm Charts（`charts/robot-platform` + `charts/robot-workspace`）、`doc/01-production-deploy.md`、`fleet/{teams.yaml,tenants.csv}` + `scripts/{render-fleet.sh,verify-deploy.sh,init-gpu-node.sh,smoke-test-tenant.sh}`、FastDDS `fastdds-localhost.xml` / `fastdds-shm.xml`、唯讀 Prometheus+Grafana DCGM 監控（`DCGM_FI_DEV_GPU_UTIL`/`DCGM_FI_DEV_FB_USED`/`DCGM_FI_DEV_FB_FREE`） |
 | `isaac-sim/IsaacSim`（`release/6.2/skills`） | Isaac Sim 官方技能領域：Kit 110 API、`isaacsim.ros2.bridge`、play-gated 圖、USD/URDF/PhysX/Replicator/SDG、離線資產優先序、headless |
 | `dbwls99706/ros2-engineering-skills`（v1.11.0） | 7 條款操作契約、Gate Provenance、Runtime Provenance、`rclpy.Future.result()` 回呼規範、L0–L6 驗證階梯、唯讀審查 |
 | `adityakamath/ros2-skill` & `lpigeon/ros-skill` | resolve → act → verify、有界移動、`stop` 與 e-stop 區分、移動後務必送零速度、精簡 JSON CLI |

@@ -10,7 +10,7 @@ Unified Antigravity plugin (`v3.3.0`) for **Fritingo/robot-infra v3.0.0** (`regi
 | `Fritingo/robot-skill` | `v3.3.0` | Offline bundle: `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest` (base `busybox:1.38-musl`) |
 | `Fritingo/robot-curobo` | `v1.2.0` | Offline bundle: `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`; inner runtime image: `localhost/robot-curobo:v2-jazzy` (`registry.internal:5000/robot-curobo:v2-jazzy`) |
 
-Optional in-Pod smoke/inner images: `ubuntu:24.04` (`SMOKE_GPU_IMAGE`), `busybox:1.38-musl` (`SMOKE_COMPOSE_IMAGE`, unified with local-path helper replacing `alpine:3.20`), `ros:jazzy-ros-base` (`SMOKE_ROS_IMAGE` / `Dockerfile.curobo` `BASE_IMAGE`). See `robot-infra/doc/from-zero-deployment-guide.md` for full build/mirror instructions.
+Optional in-Pod smoke/inner images: `ubuntu:24.04` (`SMOKE_GPU_IMAGE`), `busybox:1.38-musl` (`SMOKE_COMPOSE_IMAGE`, unified with local-path helper replacing `alpine:3.20`), `ros:jazzy-ros-base` (`SMOKE_ROS_IMAGE` / `Dockerfile.curobo` `BASE_IMAGE`). See `robot-infra/doc/01-production-deploy.md` for full build/mirror instructions.
 
 ## Skills
 
