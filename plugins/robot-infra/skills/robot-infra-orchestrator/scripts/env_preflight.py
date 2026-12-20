@@ -150,6 +150,88 @@ def _file_mode_octal(path: str) -> str | None:
         return None
 
 
+def _unescape_mount_field(val: str) -> str:
+    return val.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\")
+
+
+def _inspect_containers_mount(target_path: str, fs_root: str = "") -> dict:
+    """Detect the backing mount for /home/dev/.local/share/containers (local-pvc, emptyDir, nfs, etc.)."""
+    info: dict = {
+        "mount_point": None,
+        "fstype": None,
+        "backing_mode": "unknown",
+        "dedicated_mount": False,
+        "persistent": None,
+    }
+    norm_target = os.path.normpath(target_path)
+    entries: list[tuple[str, str, str | None]] = []  # (mount_point, fstype, mount_root)
+    mountinfo_path = _p(fs_root, "/proc/self/mountinfo")
+    mounts_path = _p(fs_root, "/proc/mounts")
+    if os.path.isfile(mountinfo_path):
+        try:
+            with open(mountinfo_path, encoding="utf-8", errors="replace") as fh:
+                for ln in fh:
+                    if " - " not in ln:
+                        continue
+                    left, right = ln.split(" - ", 1)
+                    lparts = left.split()
+                    rparts = right.split()
+                    if len(lparts) >= 5 and len(rparts) >= 1:
+                        mroot = _unescape_mount_field(lparts[3])
+                        mpoint = os.path.normpath(_unescape_mount_field(lparts[4]))
+                        fstype = rparts[0]
+                        entries.append((mpoint, fstype, mroot))
+        except OSError:
+            pass
+    elif os.path.isfile(mounts_path):
+        try:
+            with open(mounts_path, encoding="utf-8", errors="replace") as fh:
+                for ln in fh:
+                    parts = ln.split()
+                    if len(parts) >= 3:
+                        mpoint = os.path.normpath(_unescape_mount_field(parts[1]))
+                        entries.append((mpoint, parts[2], None))
+        except OSError:
+            pass
+
+    best: tuple[str, str, str | None] | None = None
+    for mpoint, fstype, mroot in entries:
+        if norm_target == mpoint or (
+            mpoint == "/" or norm_target.startswith(mpoint.rstrip("/") + "/")
+        ):
+            if best is None or len(mpoint) > len(best[0]):
+                best = (mpoint, fstype, mroot)
+    if best is None:
+        return info
+
+    mpoint, fstype, mroot = best
+    dedicated = mpoint == norm_target
+    fs_low = fstype.lower()
+    mr_low = (mroot or "").lower()
+    if fs_low.startswith("nfs"):
+        mode, persistent = "nfs", None
+    elif dedicated:
+        if "empty-dir" in mr_low or "emptydir" in mr_low:
+            mode, persistent = "emptyDir", False
+        elif "robot-local-path" in mr_low or "local-path" in mr_low or "pvc-" in mr_low:
+            mode, persistent = "local-pvc", True
+        elif fs_low in ("ext4", "xfs", "btrfs"):
+            mode, persistent = "local-disk", None
+        else:
+            mode, persistent = "other", None
+    else:
+        mode, persistent = "inherited", None
+
+    info.update(
+        mount_point=mpoint,
+        fstype=fstype,
+        backing_mode=mode,
+        dedicated_mount=dedicated,
+        persistent=persistent,
+    )
+    return info
+
+
 def _check_b3_storage_conf(path: str) -> dict:
     info: dict = {"path": STORAGE_CONF, "exists": os.path.isfile(path), "b3_overlay": False}
     if not info["exists"]:
@@ -312,8 +394,11 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
                          "robot_skill_dir_env": env.get("ROBOT_SKILL_DIR")},
         "isaac_user_root": {"path": user_root, "writable": _writable(_p(fs_root, user_root))
                             or _writable(user_root)},
-        "containers_dir": {"path": containers_dir,
-                           "exists": os.path.isdir(_p(fs_root, containers_dir)) or os.path.isdir(containers_dir)},
+        "containers_dir": {
+            "path": containers_dir,
+            "exists": os.path.isdir(_p(fs_root, containers_dir)) or os.path.isdir(containers_dir),
+            **_inspect_containers_mount(containers_dir, fs_root),
+        },
         "cache_dir": {"path": cache_dir,
                       "exists": os.path.isdir(_p(fs_root, cache_dir)) or os.path.isdir(cache_dir),
                       "ephemeral_note": "10Gi B3 emptyDir wiped on Pod restart; use ~/.local/curobo_cache for persistent JIT caches"},
@@ -345,6 +430,10 @@ def collect_preflight(env: Mapping[str, str] | None = None, fs_root: str = "",
     if pod and not storage["isaac_user_root"]["writable"]:
         issue("warn", "user_root_unwritable", f"{user_root} is not writable yet (created on first launch).",
               "Check /home/dev NAS PVC ownership (UID/GID 1000, fsGroup 1000, OnRootMismatch).")
+    if storage["containers_dir"].get("backing_mode") == "nfs":
+        issue("error", "containers_dir_on_nfs",
+              f"{containers_dir} is backed by NFS ({storage['containers_dir'].get('fstype')}); Rootless Podman overlay on NFS is forbidden.",
+              "Mount a node-local robot-local-path PVC (default, 60Gi ext4/xfs) or legacy B3 emptyDir at /home/dev/.local/share/containers.")
     shm = storage["dev_shm"]
     if shm.get("total_mb") and shm["free_mb"] < 0.1 * shm["total_mb"]:
         issue("error", "shm_full", f"/dev/shm has only {shm['free_mb']} MB free.",

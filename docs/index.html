@@ -128,7 +128,7 @@
         <span class="badge">Air-Gapped Single HTML</span>
       </div>
       <h1>robot-skill v3.3.0 互動技術手冊</h1>
-      <p class="subtitle">針對 Fritingo/robot-infra v3.0.0（100 租戶 / 4 GPU 節點 / 5 團隊 Namespace / 固定 dev UID 1000 / B3 + NAS 7 重掛載 / XFCE4 X11 無 HTTPS / FastDDS 127.0.0.1 UDPv4-only / Rootless Podman --network=host / MoveIt 2）設計的 6 技能與 Isaac Sim 能力矩陣。</p>
+      <p class="subtitle">針對 Fritingo/robot-infra v3.0.0（100 租戶 / 4 GPU 節點 / 5 團隊 Namespace / 固定 dev UID 1000 / B3 + NAS 7 重掛載〔Podman 預設 robot-local-path 本機 NVMe PVC 或選配 emptyDir〕 / XFCE4 X11 無 HTTPS + WebRTC status.hostIP / FastDDS 127.0.0.1 UDPv4-only / Rootless Podman --network=host / MoveIt 2）設計的 6 技能與 Isaac Sim 能力矩陣。</p>
     </div>
   </header>
 
@@ -151,12 +151,12 @@
           <p>統一外掛目錄，對齊 <code>robot-infra</code> v3.0.0 與 <code>robot-curobo</code> v1.2.0，支援 Antigravity、Claude Code 與 Codex。</p>
         </div>
         <div class="card">
-          <h3>B3 + NAS 7 重掛載 &amp; FastDDS</h3>
-          <p>固定 <code>dev</code>（UID 1000）：NAS 持久化 <code>/home/dev</code>（40Gi）與 ROX <code>/opt/isaac-assets</code>、<code>/opt/robot-skills</code>；本機 <code>emptyDir</code> <code>containers</code>（60Gi overlay）與 <code>.cache</code>（10Gi）；FastDDS 預設 <code>/etc/ros/fastdds-localhost.xml</code>（可選 <code>ROS_FASTDDS_PROFILE=shm</code>），零干擾 <code>NetworkPolicy</code> 與零 RBAC。</p>
+          <h3>雙模式 Podman 儲存 &amp; B3 + NAS</h3>
+          <p>固定 <code>dev</code>（UID 1000）：NAS 持久化 <code>/home/dev</code>（40Gi）與 ROX <code>/opt/isaac-assets</code>、<code>/opt/robot-skills</code>；<code>containers</code>（60Gi overlay）預設 <strong><code>robot-local-path</code> 本機 NVMe PVC</strong>（重啟保留映像，需 <code>rancher/local-path-provisioner:v0.0.39</code> + <code>busybox:1.38-musl</code>），亦可切回選配 <code>emptyDir</code>（免用 provisioner，重啟清空，嚴禁 NFS）；<code>.cache</code>（10Gi）仍為暫存 <code>emptyDir</code>。FastDDS 預設 <code>/etc/ros/fastdds-localhost.xml</code>（可選 <code>ROS_FASTDDS_PROFILE=shm</code>）。</p>
         </div>
         <div class="card">
-          <h3>雙 Helm Charts &amp; 唯讀監控</h3>
-          <p><code>charts/robot-platform</code> + <code>charts/robot-workspace</code> 由 <code>fleet/{teams.yaml,tenants.csv}</code> 渲染並經 <code>verify-deploy.sh</code> 稽核；XFCE4 X11 無 HTTPS、動態 XRDP TLS（<code>0600</code>）與唯讀 Prometheus/Grafana。</p>
+          <h3>雙 Helm Charts &amp; Air-Gap 映像 / 監控</h3>
+          <p><code>charts/robot-platform</code> + <code>charts/robot-workspace</code> 由 <code>fleet/{teams.yaml,tenants.csv}</code> 渲染並經 <code>verify-deploy.sh</code>（0 RBAC / 0 DaemonSet / 攔截 NFS）稽核；工作區映像 <code>workspace:3.0.0</code>、選配子容器 <code>robot-curobo:v2-jazzy</code> / <code>ubuntu:24.04</code> / <code>busybox:1.38-musl</code> / <code>ros:jazzy-ros-base</code>、離線套件包 <code>robot-skill:v3.3.0</code> &amp; <code>robot-curobo:v1.2.0</code>；XFCE4 X11 無 HTTPS（WebRTC <code>status.hostIP</code>）、動態 XRDP TLS（<code>0600</code>）與唯讀 DCGM 監控（<code>DCGM_FI_DEV_*</code>）。</p>
         </div>
         <div class="card">
           <h3>Blender 4.5 + Isaac Sim 6.2</h3>
@@ -248,7 +248,7 @@ python3 plugins/robot-infra/skills/robot-infra-orchestrator/scripts/validate_isa
     const SKILLS = [
       {
         id: "robot-infra-orchestrator",
-        summary: "總控路由與 robot-infra 多租戶氣隙環境事實（FastDDS 127.0.0.1 UDPv4-only、SUBNET、Rootless Docker --network=host、K8s NetworkPolicy + ROS_DOMAIN_ID、L0–L6 驗證階梯）。",
+        summary: "總控路由與 robot-infra v3.0 多租戶氣隙環境事實（雙模式 Podman 儲存 robot-local-path PVC / emptyDir、FastDDS 127.0.0.1 UDPv4-only、SUBNET、Rootless Podman --network=host、WebRTC status.hostIP、零干擾 NetworkPolicy + ROS_DOMAIN_ID、L0–L6 驗證階梯）。",
         triggers: ["總控路由", "環境檢查", "L0-L6 驗證", "Dual-Flavor"],
         outputs: ["決策路由建議", "環境事實核對", "驗證階梯報告"]
       },

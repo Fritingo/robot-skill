@@ -1,14 +1,16 @@
 # Robot-Infra (Isaac Sim 6.2 · ROS 2 · Blender)
 
-Unified Antigravity plugin (`v3.3.0`) for **Fritingo/robot-infra v3.0.0** (`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`) — 100-tenant Air-Gap HTTP-only Kubernetes GPU desktop platform (4 GPU nodes, 5 team Namespaces, fixed `dev` UID 1000, XFCE4 X11, B3 + NAS NFS 7-mount, dual zero-loop Helm charts `robot-platform` + `robot-workspace`, read-only Prometheus/Grafana monitoring).
+Unified Antigravity plugin (`v3.3.0`) for **Fritingo/robot-infra v3.0.0** (`registry.internal:5000/robot-infra/workspace:3.0.0`, Docker Hub `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`) — 100-tenant Air-Gap HTTP-only Kubernetes GPU desktop platform (4 GPU nodes, 5 team Namespaces, fixed `dev` UID 1000, XFCE4 X11 + WebRTC `status.hostIP`, dual-mode Podman container storage [`robot-local-path` local NVMe PVC default via `rancher/local-path-provisioner:v0.0.39` + `busybox:1.38-musl` vs optional legacy B3 `emptyDir`], dual zero-loop Helm charts `robot-platform` + `robot-workspace`, read-only Prometheus/Grafana DCGM monitoring).
 
-## Ecosystem Compatibility
+## Ecosystem Compatibility & Air-Gap Images
 
 | Repository | Version | Images / Tags |
 | :--- | :---: | :--- |
-| `Fritingo/robot-infra` | `v3.0.0` | `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest` |
-| `Fritingo/robot-skill` | `v3.3.0` | `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest` |
-| `Fritingo/robot-curobo` | `v1.2.0` | `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest` |
+| `Fritingo/robot-infra` | `v3.0.0` | Core: `registry.internal:5000/robot-infra/workspace:3.0.0` (`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`); PVC-mode only: `rancher/local-path-provisioner:v0.0.39`, `library/busybox:1.38-musl` (not needed in `emptyDir` mode) |
+| `Fritingo/robot-skill` | `v3.3.0` | Offline bundle: `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest` (base `busybox:1.38-musl`) |
+| `Fritingo/robot-curobo` | `v1.2.0` | Offline bundle: `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`; inner runtime image: `localhost/robot-curobo:v2-jazzy` (`registry.internal:5000/robot-curobo:v2-jazzy`) |
+
+Optional in-Pod smoke/inner images: `ubuntu:24.04` (`SMOKE_GPU_IMAGE`), `busybox:1.38-musl` (`SMOKE_COMPOSE_IMAGE`, unified with local-path helper replacing `alpine:3.20`), `ros:jazzy-ros-base` (`SMOKE_ROS_IMAGE` / `Dockerfile.curobo` `BASE_IMAGE`). See `robot-infra/doc/from-zero-deployment-guide.md` for full build/mirror instructions.
 
 ## Skills
 

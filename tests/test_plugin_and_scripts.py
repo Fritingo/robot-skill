@@ -850,6 +850,59 @@ class V330InfraV3Alignment(unittest.TestCase):
             self.assertEqual(r["storage"]["assets"]["path"], "/opt/isaac-sim-assets")
             self.assertTrue(r["storage"]["assets"]["exists"])
 
+    def test_preflight_containers_mount_modes(self) -> None:
+        # 1. Default robot-local-path PVC (local ext4 NVMe, persistent)
+        with tempfile.TemporaryDirectory() as d:
+            cdir = os.path.join(d, "home/dev/.local/share/containers")
+            os.makedirs(cdir)
+            write(
+                os.path.join(d, "proc/self/mountinfo"),
+                "10 1 0:50 /export/alice /home/dev rw - nfs4 10.0.0.1:/export/alice rw\n"
+                "11 10 259:2 /pvc-abcd_robot-team-a_alice-containers /home/dev/.local/share/containers rw - ext4 /dev/nvme1n1 rw\n",
+            )
+            r = preflight.collect_preflight(
+                env={"HOME": "/home/dev", "USER": "dev"}, fs_root=d,
+                runner=lambda cmd, t: (1, ""), which=lambda t: None, probe_remote=lambda h, p: False,
+            )
+            cd = r["storage"]["containers_dir"]
+            self.assertEqual(cd["backing_mode"], "local-pvc")
+            self.assertEqual(cd["fstype"], "ext4")
+            self.assertTrue(cd["dedicated_mount"])
+            self.assertTrue(cd["persistent"])
+            self.assertNotIn("containers_dir_on_nfs", {i["code"] for i in r["issues"]})
+
+        # 2. Legacy B3 emptyDir fallback (ephemeral)
+        with tempfile.TemporaryDirectory() as d:
+            write(
+                os.path.join(d, "proc/self/mountinfo"),
+                "10 1 0:50 /export/alice /home/dev rw - nfs4 10.0.0.1:/export/alice rw\n"
+                "12 10 259:1 /var/lib/kubelet/pods/u/volumes/kubernetes.io~empty-dir/podman-containers /home/dev/.local/share/containers rw - xfs /dev/nvme0n1 rw\n",
+            )
+            r = preflight.collect_preflight(
+                env={"HOME": "/home/dev", "USER": "dev"}, fs_root=d,
+                runner=lambda cmd, t: (1, ""), which=lambda t: None, probe_remote=lambda h, p: False,
+            )
+            cd = r["storage"]["containers_dir"]
+            self.assertEqual(cd["backing_mode"], "emptyDir")
+            self.assertEqual(cd["fstype"], "xfs")
+            self.assertTrue(cd["dedicated_mount"])
+            self.assertFalse(cd["persistent"])
+            self.assertNotIn("containers_dir_on_nfs", {i["code"] for i in r["issues"]})
+
+        # 3. Forbidden NFS mount -> error containers_dir_on_nfs
+        with tempfile.TemporaryDirectory() as d:
+            write(
+                os.path.join(d, "proc/self/mountinfo"),
+                "10 1 0:50 /export/alice /home/dev rw - nfs4 10.0.0.1:/export/alice rw\n",
+            )
+            r = preflight.collect_preflight(
+                env={"HOME": "/home/dev", "USER": "dev"}, fs_root=d,
+                runner=lambda cmd, t: (1, ""), which=lambda t: None, probe_remote=lambda h, p: False,
+            )
+            cd = r["storage"]["containers_dir"]
+            self.assertEqual(cd["backing_mode"], "nfs")
+            self.assertIn("containers_dir_on_nfs", {i["code"] for i in r["issues"] if i["severity"] == "error"})
+
     def test_report_gate_allows_fixed_dev_home_but_rejects_other_users(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             os.makedirs(os.path.join(td, ".git"))
