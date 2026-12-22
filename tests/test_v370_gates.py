@@ -123,6 +123,25 @@ class PrintableCadGateTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertFalse(json.loads(out)["passed"])
 
+    def test_units_m_scales_meter_box_to_mm(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            stl = os.path.join(d, "meter_box.stl")
+            bundle = os.path.join(d, "bundle.json")
+            _write_binary_box_stl(stl, 0.08, 0.08, 0.08)
+            rc, out = _call_main(printable_gate, [
+                stl,
+                "--units", "m",
+                "--strict-codesign",
+                "--asset-name", "meter_box",
+                "--mass-kg", "4.35",
+                "--emit-bundle", bundle,
+            ])
+            self.assertEqual(rc, 0, out)
+            report = json.loads(out)
+            self.assertTrue(report["passed"])
+            self.assertAlmostEqual(report["bed_contact_area_mm2"], 6400.0, places=2)
+            self.assertAlmostEqual(report["bbox_mm"]["dx"], 80.0, places=2)
+
 
 class CodesignEvalGateTests(unittest.TestCase):
     def _valid_manifest(self) -> dict:

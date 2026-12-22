@@ -156,8 +156,11 @@ def analyze_mesh(
     strict_codesign: bool,
     cavity_probes: list[tuple[float, float, float, float]],
     z_tol_mm: float = 0.05,
+    units: str = "mm",
 ) -> dict[str, Any]:
     """Compute watertight, FDM printability, concavity, and cavity probe metrics."""
+    if units == "m":
+        tris = [(_scale(v0, 1000.0), _scale(v1, 1000.0), _scale(v2, 1000.0)) for v0, v1, v2 in tris]
     edge_counts: Counter[tuple[tuple[float, float, float], tuple[float, float, float]]] = Counter()
     signed_vol = 0.0
     total_area = 0.0
@@ -357,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--emit-bundle", type=Path, help="Write ManipulationAssetBundle v1.0 JSON to this path")
     parser.add_argument("--asset-name", default="unnamed_asset", help="snake_case asset_name for --emit-bundle")
     parser.add_argument("--mass-kg", type=float, default=0.1, help="Positive mass_kg for --emit-bundle")
-    parser.add_argument("--units", choices=("mm", "m"), default="mm", help="Length units for --emit-bundle")
+    parser.add_argument("--units", choices=("mm", "m"), default="mm", help="Input STL length units and --emit-bundle units (default: mm)")
     parser.add_argument("--validate-bundle", type=Path, help="Validate an existing bundle.json")
     args = parser.parse_args(argv)
 
@@ -379,6 +382,7 @@ def main(argv: list[str] | None = None) -> int:
         max_overhang_deg=args.max_overhang_deg,
         strict_codesign=args.strict_codesign,
         cavity_probes=[(p[0], p[1], p[2], p[3]) for p in probes],
+        units=args.units,
     )
 
     if args.emit_bundle:

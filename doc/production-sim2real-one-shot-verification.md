@@ -1,4 +1,4 @@
-# Production Sim-to-Real One-Shot Verification Report (`bob_arm6` / `robot-skill` v3.6.0)
+# Production Sim-to-Real One-Shot Verification Report (`bob_arm6` / `robot-skill` v3.7.0)
 
 ## 1. Executive Summary
 
@@ -50,15 +50,18 @@ A 6-DOF industrial benchmark arm (`bob_arm6`) plus its brass calibration block f
 | Last-1s jitter std | **`0.000011 deg`** | `< 0.05 deg` | PASS |
 | Calibration block penetration | **`0.000016 mm`** | `< 3.0 mm` | PASS |
 
-### Gate 4 — Real MoveIt 2 + ROS 2 Jazzy Closed-Loop (`gate4_isaac_ros2_sim.py` + `gate4_ros2_moveit.py`)
-| Metric | Result | Threshold | Status |
-| --- | --- | --- | --- |
-| `/compute_ik` success rate | **`4 / 4 (100%)`** (`0.00001–0.004 mm` residual) | `100%` | PASS |
-| OMPL RRTConnect `/move_action` | **`4 / 4 (100%)`** (`2 / 13 / 18 / 15` waypoints) | `100%` | PASS |
-| Final EE position errors | `2.49 / 2.37 / 6.00 / 2.46 mm` | `< 15.0 mm` | PASS |
-| Closed-loop Joint RMSE | **`0.00444 rad`** | `< 0.05 rad` | PASS |
-| Peak effort saturation ratio | **`0.279`** | `< 0.90` | PASS |
-| Captured RTX frames | `240` (`1280x720`, 20 fps) | `>= 5` | PASS |
+| **Gate 4** | Real MoveIt 2 + ROS 2 Jazzy Closed-Loop (`gate4_isaac_ros2_sim.py` + `gate4_ros2_moveit.py`) |
+| --- | --- |
+| `/compute_ik` success rate | **`4 / 4 (100%)`** |
+| OMPL RRTConnect `/move_action` | **`4 / 4 (100%)`** |
+| Closed-loop Joint RMSE | **`0.00386 rad`** (`< 0.05 rad`) |
+| Peak effort saturation ratio | **`0.292`** (`< 0.90`) |
+| Simulation time / RTX frames | `16.92 s` / `240` (`1280x720`, 20 fps) |
+
+### v3.7.0 New Gate Checks (Live in `alice` Pod)
+- **`printable_cad_gate.py --units m --strict-codesign`** (`calib_block.stl` + `bundle.json` emit/validate): **`passed: true`**, `bbox_mm: {dx: 80.0, dy: 80.0, dz: 80.0}`, `bed_contact_area_mm2: 6399.9997`, `overhang_ratio_pct: 0.0`.
+- **`codesign_eval_gate.py`**: `validate-manifest` (`valid: true`, `total_stall_current_a: 8.0 A`), `autopsy` (`hardware_gap: 1`, `workspace_limit: 1`, `camera_gap: 1`, `skill_gap: 7`), paired CRN `compare` (`decision: "ADOPT"`, exact two-sided McNemar `p = 0.001953`).
+- **`workcell_calibration_gate.py`**: `validate-cal` (`Verdict: PASS`, `reproj_rmse: 1.800 -> 0.450 px`), `check-sweep-safety` (`Verdict: PASS`).
 
 ## 4. Visual Evidence (Real Isaac Sim 6.2 RTX Renders)
 
