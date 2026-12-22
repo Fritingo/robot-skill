@@ -18,7 +18,7 @@
 - **A1. 核心工作區（必備）**：`registry.internal:5000/robot-infra/workspace:3.0.0`。
 - **A2. `robot-local-path` 本機 NVMe PVC 模式專用（選配 `emptyDir` 模式免用）**：`registry.internal:5000/rancher/local-path-provisioner:v0.0.39`（單倉鏡像：`fritingo/robot-infra:local-path-provisioner-v0.0.39`，GPU 節點隔離控制器，`PROVISIONER_NAME: robot-infra.io/local-path`）與 `registry.internal:5000/library/busybox:1.38-musl`（單倉鏡像：`fritingo/robot-infra:busybox-1.38-musl`，`/var/lib/robot-local-path` 目錄初始化與 `chown 1000:1000` Helper Pod）。
 - **A3. 選配租戶 / 煙霧測試子容器映像**：`registry.internal:5000/robot-infra/rdp-router:3.0.0`（單一入口多租戶 RDP X.224 路由，`fritingo/robot-infra:rdp-router-3.0.0`，`0/0` CVE）、`registry.internal:5000/robot-curobo:v2-jazzy`、`registry.internal:5000/library/ubuntu:24.04`（`SMOKE_GPU_IMAGE`）、`registry.internal:5000/library/busybox:1.38-musl`（`SMOKE_COMPOSE_IMAGE`，與 A2 共用取代 `alpine:3.20`）、`registry.internal:5000/library/ros:jazzy-ros-base`（`SMOKE_ROS_IMAGE` / `Dockerfile.curobo` 基底）。
-- **B. 離線技能套件包（一次性解壓至 `/opt/robot-skills` ROX PVC，非 K8s 執行 Pod）**：`fritingo/robot-skill:v3.3.0`、`fritingo/robot-curobo:v1.2.0`。
+- **B. 離線技能套件包（一次性解壓至 `/opt/robot-skills` ROX PVC，非 K8s 執行 Pod）**：`fritingo/robot-skill:v3.7.0`、`fritingo/robot-curobo:v1.2.0`。
 - **C. 建置機基底映像（僅外網/CI `FROM`）**：`node:22-slim`、`golang:1.26.12-bookworm`、`ubuntu:24.04`、`ros:jazzy-ros-base`、`busybox:1.38-musl`。
 
 ## 7 個核心技能（Skills）
@@ -62,10 +62,10 @@
 
 ```text
 .agents/plugins.json                      # 讓本工作區發現 plugins/
-plugins/robot-infra/                      # v3.4.0 外掛（plugin.json、rules、7 個 skills，含 bob-cad-physics）
+plugins/robot-infra/                      # v3.7.0 外掛（plugin.json、rules、7 個 skills，含 bob-cad-physics）
 tests/test_plugin_and_scripts.py          # unittest（無第三方依賴）
 install.sh / install.ps1                  # 安裝到 Antigravity / Claude Code / Codex
-Dockerfile.bundle                         # 離線 Docker Bundle（fritingo/robot-skill:v3.3.0）
+Dockerfile.bundle                         # 離線 Docker Bundle（fritingo/robot-skill:v3.7.0）
 project-overview.html / docs/index.html   # 單檔純 HTML 互動使用手冊（兩者 byte-for-byte 相同）
 ```
 
@@ -85,11 +85,11 @@ bash install.sh --target antigravity --dry-run
 bash install.sh --target antigravity
 ```
 
-### 純內網離線 Docker Bundle 提取（`fritingo/robot-skill:v3.3.0` / `:v3` / `:latest`）
+### 純內網離線 Docker Bundle 提取（`fritingo/robot-skill:v3.7.0` / `:v3` / `:latest`）
 
 ```bash
-docker pull fritingo/robot-skill:v3.3.0
-CID=$(docker create fritingo/robot-skill:v3.3.0)
+docker pull fritingo/robot-skill:v3.7.0
+CID=$(docker create fritingo/robot-skill:v3.7.0)
 docker cp "${CID}:/opt/bundle/robot-skill-v3-bundle.zip" ./robot-skill-v3-bundle.zip
 docker cp "${CID}:/opt/bundle/SHA256SUMS" ./SHA256SUMS
 docker rm -f "$CID" >/dev/null
@@ -100,7 +100,7 @@ cd robot-skill && bash install.sh --target antigravity
 ```
 
 - `antigravity`：複製外掛到 `~/.gemini/config/plugins/robot-infra`。
-- `claude` / `codex`：複製 6 個 skills 到 `~/.claude/skills/` 或 `~/.codex/skills/`（不含 `rules/AGENTS.md`，請自行併入專案規則）。
+- `claude` / `codex`：複製 7 個 skills 到 `~/.claude/skills/` 或 `~/.codex/skills/`（不含 `rules/AGENTS.md`，請自行併入專案規則）。
 
 ## 測試與驗證（L0–L1）
 

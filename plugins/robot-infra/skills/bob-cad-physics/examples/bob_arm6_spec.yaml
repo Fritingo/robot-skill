@@ -13,6 +13,9 @@ gate4_joint_targets:
   - [-0.70, 0.55, 1.35, 0.0, 1.24, 0.0]  # Right Emerald place pedestal
   - [-0.35, 0.40, 1.45, 0.0, 1.29, 0.0]  # Front-Right Blue inspection pedestal
 
+# Indices of physical workstation pedestals (skipping high transit waypoint 1)
+gate4_station_indices: [0, 2, 3]
+
 gate4_obstacle:
   name: CentralPartition
   center: [0.45, 0.0, 0.18]

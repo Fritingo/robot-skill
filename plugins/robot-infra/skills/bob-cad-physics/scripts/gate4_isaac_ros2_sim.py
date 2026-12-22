@@ -112,114 +112,24 @@ def main() -> int:
         world = World(stage_units_in_meters=1.0, physics_dt=dt, rendering_dt=1.0 / 20.0)
         from pxr import UsdShade
 
-        g_prim = stage.DefinePrim("/World/GroundPlane", "Cube")
-        g_xf = UsdGeom.Xformable(g_prim)
-        g_xf.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, -0.05))
-        g_xf.AddScaleOp().Set(Gf.Vec3f(5.0, 5.0, 0.05))
-        UsdPhysics.CollisionAPI.Apply(g_prim)
-        floor_mat_path = Sdf.Path("/World/Looks/mat_studio_floor")
-        floor_mat = UsdShade.Material.Define(stage, floor_mat_path)
-        floor_sh = UsdShade.Shader.Define(stage, floor_mat_path.AppendPath("PreviewSurface"))
-        floor_sh.CreateIdAttr("UsdPreviewSurface")
-        floor_sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0.13, 0.15, 0.18))
-        floor_sh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.05)
-        floor_sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.78)
-        floor_mat.CreateSurfaceOutput().ConnectToSource(floor_sh.ConnectableAPI(), "surface")
-        UsdShade.MaterialBindingAPI.Apply(g_prim).Bind(floor_mat)
-        UsdGeom.Gprim(g_prim).CreateDisplayColorAttr([Gf.Vec3f(0.13, 0.15, 0.18)])
+        script_dir = str(Path(__file__).resolve().parent)
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        from isaac_scene_common import (
+            apply_finite_joint_drives,
+            apply_link_pbr_materials,
+            configure_physx_tgs_and_ground,
+            resolve_station_indices,
+            setup_three_point_lighting,
+        )
 
-        ps_prim = stage.GetPrimAtPath("/physicsScene")
-        if not ps_prim.IsValid():
-            UsdPhysics.Scene.Define(stage, Sdf.Path("/physicsScene"))
-            ps_prim = stage.GetPrimAtPath("/physicsScene")
-        physics_scene = PhysxSchema.PhysxSceneAPI.Apply(ps_prim)
-        physics_scene.CreateSolverTypeAttr("TGS")
-        physics_scene.CreateEnableCCDAttr(True)
-        physics_scene.CreateTimeStepsPerSecondAttr(240)
-
-        # Balanced 3-point studio lighting (Dome + warm Key + cool Rim)
-        dome = UsdLux.DomeLight.Define(stage, Sdf.Path("/World/DomeLight"))
-        dome.CreateIntensityAttr(320.0)
-        dome.CreateColorAttr(Gf.Vec3f(0.70, 0.76, 0.88))
-        key_light = UsdLux.DistantLight.Define(stage, Sdf.Path("/World/KeyLight"))
-        key_light.CreateIntensityAttr(2600.0)
-        key_light.CreateColorAttr(Gf.Vec3f(1.0, 0.96, 0.90))
-        key_light.CreateAngleAttr(1.0)
-        UsdGeom.XformCommonAPI(key_light).SetRotate(Gf.Vec3f(48.0, -32.0, 20.0))
-        rim_light = UsdLux.DistantLight.Define(stage, Sdf.Path("/World/RimLight"))
-        rim_light.CreateIntensityAttr(900.0)
-        rim_light.CreateColorAttr(Gf.Vec3f(0.75, 0.86, 1.0))
-        rim_light.CreateAngleAttr(1.5)
-        UsdGeom.XformCommonAPI(rim_light).SetRotate(Gf.Vec3f(-35.0, 145.0, 0.0))
+        configure_physx_tgs_and_ground(stage, add_workcell_plate=True)
+        setup_three_point_lighting(stage)
+        apply_link_pbr_materials(stage, prim_path, spec)
 
         actuated = [j for j in spec["joints"] if j.get("type", "revolute") != "fixed"]
         joint_names = [j["name"] for j in actuated]
         effort_limits = np.array([float(j.get("effort", 120.0)) for j in actuated], dtype=np.float64)
-        actuated_map = {j["name"]: j for j in actuated}
-
-        # Apply calibrated per-link PBR UsdPreviewSurface materials (mesh-level binding only)
-        link_pbr = {
-            "base_link": ((0.18, 0.20, 0.24), 0.65, 0.35),
-            "shoulder_link": ((0.12, 0.14, 0.18), 0.55, 0.38),
-            "upper_arm_link": ((0.92, 0.28, 0.04), 0.15, 0.32),
-            "elbow_link": ((0.14, 0.16, 0.20), 0.60, 0.34),
-            "forearm_link": ((0.76, 0.78, 0.82), 0.65, 0.28),
-            "wrist_link": ((0.14, 0.16, 0.20), 0.55, 0.35),
-            "flange_link": ((0.85, 0.62, 0.18), 0.75, 0.26),
-        }
-        pbr_presets = {
-            "al6061": ((0.76, 0.78, 0.82), 0.65, 0.28),
-            "aluminum": ((0.76, 0.78, 0.82), 0.65, 0.28),
-            "ss304": ((0.18, 0.20, 0.24), 0.65, 0.35),
-            "steel": ((0.18, 0.20, 0.24), 0.65, 0.35),
-            "cfrp": ((0.12, 0.14, 0.18), 0.20, 0.35),
-            "brass": ((0.85, 0.62, 0.18), 0.75, 0.26),
-            "dark_anodized": ((0.12, 0.14, 0.18), 0.55, 0.38),
-            "safety_orange": ((0.92, 0.28, 0.04), 0.15, 0.32),
-        }
-
-        link_mats = {
-            lk["name"]: lk.get("visual_material") or lk.get("material", "al6061")
-            for lk in spec.get("links", [])
-        }
-        created_mats = {}
-        for lk_name, mkey in link_mats.items():
-            rgb, met, rgh = link_pbr.get(lk_name, pbr_presets.get(mkey, pbr_presets["al6061"]))
-            mpath = Sdf.Path(f"/World/Looks/mat_{lk_name}")
-            mat = UsdShade.Material.Define(stage, mpath)
-            shader = UsdShade.Shader.Define(stage, mpath.AppendPath("PreviewSurface"))
-            shader.CreateIdAttr("UsdPreviewSurface")
-            shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
-            shader.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(float(met))
-            shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(float(rgh))
-            mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
-            created_mats[lk_name] = (mat, rgb)
-
-            # Overwrite any existing imported material shader inputs and disconnect textures
-            existing_sh_path = Sdf.Path(f"{prim_path}/Materials/mat_{lk_name}/PreviewSurface")
-            existing_sh_prim = stage.GetPrimAtPath(existing_sh_path)
-            if existing_sh_prim.IsValid():
-                esh = UsdShade.Shader(existing_sh_prim)
-                for tex_in in ("ColorTexture", "NormalTexture", "diffuseColor", "normal"):
-                    inp = esh.GetInput(tex_in)
-                    if inp and inp.HasConnectedSource():
-                        inp.DisconnectSource()
-                esh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
-                esh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(float(met))
-                esh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(float(rgh))
-
-        for prim in stage.Traverse():
-            if not prim.GetPath().HasPrefix(Sdf.Path(prim_path)):
-                continue
-            if prim.IsA(UsdGeom.Mesh):
-                p = prim.GetParent()
-                while p.IsValid() and p.GetPath() != Sdf.Path(prim_path):
-                    if p.GetName() in created_mats:
-                        mat, rgb = created_mats[p.GetName()]
-                        UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat)
-                        UsdGeom.Gprim(prim).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
-                        break
-                    p = p.GetParent()
 
         # Spawn visible crimson metallic obstacle pillar matching spec["gate4_obstacle"]
         obs = spec.get("gate4_obstacle")
@@ -265,7 +175,7 @@ def main() -> int:
         col_mat.CreateSurfaceOutput().ConnectToSource(col_sh.ConnectableAPI(), "surface")
 
         all_targets = spec.get("gate4_joint_targets", [])
-        station_indices = [i for i in (0, 2, 3) if i < len(all_targets)]
+        station_indices = resolve_station_indices(spec)
         for s_idx, t_idx in enumerate(station_indices):
             tgt_q = all_targets[t_idx]
             _, tf_tgt = urdf_fk(Path(args.urdf), dict(zip(joint_names, tgt_q)), base_link, tip_link)
@@ -301,23 +211,7 @@ def main() -> int:
             UsdShade.MaterialBindingAPI.Apply(pp).Bind(m_mat)
             UsdGeom.Gprim(pp).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
 
-        physx_art = PhysxSchema.PhysxArticulationAPI.Apply(art_prim)
-        physx_art.CreateSolverPositionIterationCountAttr(24)
-        physx_art.CreateSolverVelocityIterationCountAttr(8)
-
-        applied_kps = [float(j.get("kp", 1200.0)) for j in actuated]
-        applied_kds = [float(j.get("kd", 80.0)) for j in actuated]
-        for prim in stage.Traverse():
-            if prim.GetName() in actuated_map:
-                jspec = actuated_map[prim.GetName()]
-                drive = UsdPhysics.DriveAPI.Apply(prim, "angular")
-                drive.GetTypeAttr().Set("force")
-                drive.GetStiffnessAttr().Set(float(jspec.get("kp", 1200.0)))
-                drive.GetDampingAttr().Set(float(jspec.get("kd", 80.0)))
-                drive.GetMaxForceAttr().Set(float(jspec.get("effort", 120.0)))
-                pj = PhysxSchema.PhysxJointAPI.Apply(prim)
-                pj.CreateArmatureAttr(float(jspec.get("armature", 0.05)))
-                pj.CreateJointFrictionAttr(float(jspec.get("friction", 0.1)))
+        _, applied_kps, applied_kds, _, _ = apply_finite_joint_drives(stage, art_prim, spec)
 
         robot = world.scene.add(SingleArticulation(prim_path=prim_path, name=spec["robot_name"]))
         world.reset()

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Gate 4 (ROS 2 Jazzy + Real MoveIt 2): move_group + /compute_ik + OMPL /move_action.
 
-Launches robot_state_publisher and MoveIt 2 move_group (use_sim_time:=true),
+Launches robot_state_publisher and MoveIt 2 move_group (use_sim_time:=false to avoid Jazzy /clock QoS race),
 hosts a FollowJointTrajectory action server bridged to Isaac Sim 6.2 /joint_command,
-publishes the obstacle pillar to MoveIt 2 /collision_object, and executes 4 workspace
-targets via /compute_ik + /move_action (OMPL RRTConnect).
+publishes the obstacle pillar and grounded workstation pedestals to MoveIt 2 /collision_object,
+and executes 4 workspace targets via /compute_ik + /move_action (OMPL RRTConnect).
 """
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from gate2_kinematics_inertia import urdf_fk  # noqa: E402
+from isaac_scene_common import resolve_station_indices  # noqa: E402
 from sim2real_hooks import ControlLatencyBuffer, EncoderNoiseInjector  # noqa: E402
 
 
@@ -103,6 +104,10 @@ class MoveItBridgeNode(Node):
     def get_q(self) -> np.ndarray | None:
         with self.lock:
             return None if self.latest_q is None else self.latest_q.copy()
+
+    def get_noisy_q(self) -> np.ndarray | None:
+        q = self.get_q()
+        return None if q is None else self.enc_noise.apply(q)
 
     def _publish_cmd(self, q: np.ndarray) -> None:
         delayed = self.latency_buf.push(q)
@@ -240,7 +245,29 @@ def main(argv: list[str] | None = None) -> int:
                     co.operation = CollisionObject.ADD
                     for _ in range(3):
                         node.pub_col.publish(co)
-                        time.sleep(0.25)
+                        time.sleep(0.20)
+
+                # Publish grounded workstation pedestals for MoveIt 2 <-> Isaac Sim SSOT parity
+                station_indices = resolve_station_indices(spec)
+                for s_idx, t_idx in enumerate(station_indices):
+                    _, tf_st = urdf_fk(urdf_path, dict(zip(joint_names, targets[t_idx])), base_link, tip_link)
+                    px, py, ee_z = float(tf_st[0, 3]), float(tf_st[1, 3]), float(tf_st[2, 3])
+                    ped_h = max(0.12, ee_z - 0.055)  # 1 cm planning clearance below tool0
+                    pco = CollisionObject()
+                    pco.header.frame_id = base_link
+                    pco.id = f"StationPedestal_{s_idx}"
+                    pprim = SolidPrimitive()
+                    pprim.type = SolidPrimitive.CYLINDER
+                    pprim.dimensions = [float(ped_h), 0.056]  # [height, radius]
+                    ppose = Pose()
+                    ppose.position.x, ppose.position.y, ppose.position.z = px, py, ped_h * 0.5
+                    ppose.orientation.w = 1.0
+                    pco.primitives.append(pprim)
+                    pco.primitive_poses.append(ppose)
+                    pco.operation = CollisionObject.ADD
+                    for _ in range(2):
+                        node.pub_col.publish(pco)
+                        time.sleep(0.10)
 
                 (out_dir / ".gate4_exec_active").write_text("active\n", encoding="utf-8")
 
@@ -263,7 +290,8 @@ def main(argv: list[str] | None = None) -> int:
                     ik_req.ik_request.pose_stamped = ps
                     rs = RobotState()
                     rs.joint_state.name = joint_names
-                    rs.joint_state.position = [float(x) for x in (node.get_q() if node.get_q() is not None else tgt_q)]
+                    seed_q = node.get_noisy_q()
+                    rs.joint_state.position = [float(x) for x in (seed_q if seed_q is not None else tgt_q)]
                     ik_req.ik_request.robot_state = rs
 
                     ik_fut = node.ik_client.call_async(ik_req)
@@ -380,6 +408,12 @@ def main(argv: list[str] | None = None) -> int:
         "ompl_success_count": ompl_success,
         "ompl_success_rate": ompl_success / float(n_tgts) if n_tgts else 0.0,
         "target_results": target_results,
+        "sim2real_hooks": {
+            "control_latency_steps": 1,
+            "encoder_noise_std_rad": 0.0001,
+            "encoder_quantization_bits": 17,
+            "pedestal_collision_objects": len(resolve_station_indices(spec)),
+        },
         "telemetry": telemetry,
         "errors": errors,
     }

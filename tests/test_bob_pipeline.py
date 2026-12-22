@@ -36,6 +36,7 @@ if HAS_NUMPY:
         DynamicsDomainRandomizer,
         EncoderNoiseInjector,
     )
+from isaac_scene_common import extract_validated_drive_params, resolve_station_indices
 
 
 def _write_box_binary_stl(path: Path, sx: float, sy: float, sz: float) -> None:
@@ -167,6 +168,32 @@ class TestMeshInertiaAndPipeline(unittest.TestCase):
             )
             errs = audit_urdf_inertials(p)
             self.assertTrue(any("placeholder" in e for e in errs))
+
+
+    def test_resolve_station_indices_and_spec(self) -> None:
+        self.assertEqual(resolve_station_indices({"gate4_joint_targets": [[0], [1], [2], [3]]}), [0, 2, 3])
+        self.assertEqual(
+            resolve_station_indices(
+                {"gate4_joint_targets": [[0], [1]], "gate4_station_indices": [0, 1, 5, -1]}
+            ),
+            [0, 1],
+        )
+
+    def test_drive_param_validation_rejects_infinite_kp_or_zero_armature(self) -> None:
+        import yaml
+
+        spec = yaml.safe_load((EXAMPLES_DIR / "bob_arm6_spec.yaml").read_text(encoding="utf-8"))
+        actuated, kps, kds, armatures, efforts = extract_validated_drive_params(spec)
+        self.assertEqual(len(actuated), 6)
+        self.assertTrue(all(0.0 < kp <= 1e5 for kp in kps))
+        self.assertTrue(all(kd >= 0.0 for kd in kds))
+        self.assertTrue(all(a > 0.0 for a in armatures))
+        self.assertTrue(all(e > 0.0 for e in efforts))
+
+        with self.assertRaises(ValueError):
+            extract_validated_drive_params({"joints": [{"name": "j1", "type": "revolute", "kp": 1e7, "armature": 0.05}]})
+        with self.assertRaises(ValueError):
+            extract_validated_drive_params({"joints": [{"name": "j1", "type": "revolute", "kp": 1000.0, "armature": 0.0}]})
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ description: >-
   SHA256 installation.
 ---
 
-# Bob CAD-to-Physics Skill (`bob v1.0.3` / One-Shot Pipeline v3.6.0)
+# Bob CAD-to-Physics Skill (`bob v1.0.3` / One-Shot Pipeline v3.7.0)
 
 Build production-grade, minimal Sim-to-Real Gap robotics models from scratch using **Bob (`.pipe`) -> Blender 4.5 -> REP-103 URDF/SRDF -> Isaac Sim 6.2 PhysX TGS -> ROS 2 Jazzy**, verified end-to-end by 4 deterministic gates.
 
@@ -41,7 +41,7 @@ python3 scripts/run_one_shot_pipeline.py \
 | **URDF & MoveIt 2 Config** | `scripts/build_urdf_from_spec.py` | REP-103 joint-local frames, exact `<inertial>` (full 3x3), real `<limit>`/`<dynamics>`, minimal adjacent-only SRDF `disable_collisions` |
 | **Gate 2 — Kinematics & Inertia** | `scripts/gate2_kinematics_inertia.py` | `check_urdf` exit 0, no placeholder inertia, Home 3D capsule clearance `>= 3 mm`, URDF FK vs analytic DH `pos_err < 0.5 mm` & `ori_err < 0.05 deg` |
 | **Gate 3 — Isaac Sim 6.2 PhysX** | `/opt/isaac-sim/python.sh scripts/gate3_isaac_physics.py` | `TGS` (`dt=1/240s`, CCD, `pos_iter=24`), 5s gravity-hold droop `< 0.5 deg`, jitter `< 0.05 deg`, block contact penetration `< 3 mm`, RTX screenshot |
-| **Gate 4 — ROS 2 Closed-Loop** | `scripts/gate4_isaac_ros2_sim.py` + `scripts/gate4_ros2_moveit.py` | FastDDS `127.0.0.1` UDPv4-only, 4/4 targets converged (`< 0.05 rad`), Joint RMSE `< 0.08 rad`, effort saturation `< 0.95`, MP4 + GIF capture |
+| **Gate 4 — ROS 2 Closed-Loop** | `scripts/gate4_isaac_ros2_sim.py` + `scripts/gate4_ros2_moveit.py` | FastDDS `127.0.0.1` UDPv4-only, 4/4 targets converged (`< 0.05 rad`), Joint RMSE `< 0.05 rad`, effort saturation `< 0.90`, MP4 + GIF capture |
 
 ## 3. Standalone CAD, Printability & Co-Design Gates
 
@@ -74,6 +74,8 @@ python3 scripts/codesign_eval_gate.py compare --baseline a.json --candidate b.js
 - **Air-Gap ground plane**: Never call `world.scene.add_default_ground_plane()` offline (triggers 20s S3 timeout); define a local `Cube` with `UsdPhysics.CollisionAPI`.
 - **Isaac Sim 6.2 URDF API**: Use `URDFImporter` + `URDFImporterConfig` (`isaacsim.asset.importer.urdf`) instead of removed legacy `URDFCreateImportConfig`/`URDFParseAndImportFile` commands.
 - **Fast acceleration torque spikes**: Use smoothstep/minimum-jerk ramps (`>= 80` steps) in closed-loop tests so transient torque stays below `0.90` of `effort` limit.
+- **USD nested `strongerThanDescendants` overrides**: Bind calibrated `UsdPreviewSurface` materials directly on `UsdGeom.Mesh` and `UsdGeom.Subset` prims (via `isaac_scene_common.apply_link_pbr_materials`) — binding on parent Xforms washes out imported link colors.
+- **SSOT collision-scene parity**: Drive physical workstation pedestals in both Isaac Sim and MoveIt 2 `/collision_object` from `gate4_station_indices` in `robot_spec.yaml` (`resolve_station_indices`), skipping high transit waypoints.
 
 ## 5. References
 

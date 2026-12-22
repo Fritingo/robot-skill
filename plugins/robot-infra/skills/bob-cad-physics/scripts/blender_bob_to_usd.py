@@ -21,7 +21,7 @@ from mathutils import Vector
 MATERIAL_PRESETS: dict[str, dict[str, Any]] = {
     "al6061": {"base": (0.72, 0.74, 0.78, 1.0), "metallic": 0.92, "roughness": 0.28},
     "aluminum": {"base": (0.72, 0.74, 0.78, 1.0), "metallic": 0.92, "roughness": 0.28},
-    "ss304": {"base": (0.64, 0.65, 0.67, 1.0), "metallic": 0.96, "roughness": 0.22},
+    "ss304": {"base": (0.24, 0.27, 0.32, 1.0), "metallic": 0.96, "roughness": 0.22},
     "steel": {"base": (0.50, 0.52, 0.55, 1.0), "metallic": 0.95, "roughness": 0.30},
     "cfrp": {"base": (0.10, 0.11, 0.12, 1.0), "metallic": 0.15, "roughness": 0.35},
     "brass": {"base": (0.82, 0.64, 0.24, 1.0), "metallic": 0.95, "roughness": 0.24},

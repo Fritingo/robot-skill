@@ -156,7 +156,7 @@
         </div>
         <div class="card">
           <h3>雙 Helm Charts &amp; Air-Gap 映像 / 監控</h3>
-          <p><code>charts/robot-platform</code> + <code>charts/robot-workspace</code> 由 <code>fleet/{teams.yaml,tenants.csv}</code> 渲染並經 <code>verify-deploy.sh</code>（0 RBAC / 0 DaemonSet / 攔截 NFS）稽核；工作區映像 <code>workspace:3.0.0</code>、選配子容器 <code>robot-curobo:v2-jazzy</code> / <code>ubuntu:24.04</code> / <code>busybox:1.38-musl</code> / <code>ros:jazzy-ros-base</code>、離線套件包 <code>robot-skill:v3.3.0</code> &amp; <code>robot-curobo:v1.2.0</code>；XFCE4 X11 無 HTTPS（WebRTC <code>status.hostIP</code>）、動態 XRDP TLS（<code>0600</code>）與唯讀 DCGM 監控（<code>DCGM_FI_DEV_*</code>）。</p>
+          <p><code>charts/robot-platform</code> + <code>charts/robot-workspace</code> 由 <code>fleet/{teams.yaml,tenants.csv}</code> 渲染並經 <code>verify-deploy.sh</code>（0 RBAC / 0 DaemonSet / 攔截 NFS）稽核；工作區映像 <code>workspace:3.0.0</code>、選配子容器 <code>robot-curobo:v2-jazzy</code> / <code>ubuntu:24.04</code> / <code>busybox:1.38-musl</code> / <code>ros:jazzy-ros-base</code>、離線套件包 <code>robot-skill:v3.7.0</code> &amp; <code>robot-curobo:v1.2.0</code>；XFCE4 X11 無 HTTPS（WebRTC <code>status.hostIP</code>）、動態 XRDP TLS（<code>0600</code>）與唯讀 DCGM 監控（<code>DCGM_FI_DEV_*</code>）。</p>
         </div>
         <div class="card">
           <h3>Blender 4.5 + Isaac Sim 6.2</h3>
@@ -223,10 +223,10 @@ bash install.sh --target antigravity</pre>
 powershell -ExecutionPolicy Bypass -File install.ps1 -Target antigravity</pre>
         </div>
         <div class="card copy-wrap">
-          <h3>離線 Docker Bundle（v3.3.0）</h3>
-          <button class="copy-btn" data-copy="docker pull fritingo/robot-skill:v3.3.0&#10;CID=$(docker create fritingo/robot-skill:v3.3.0)&#10;docker cp &quot;${CID}:/opt/bundle/robot-skill-v3-bundle.zip&quot; ./robot-skill-v3-bundle.zip&#10;docker rm -f &quot;$CID&quot; >/dev/null">複製</button>
-          <pre>docker pull fritingo/robot-skill:v3.3.0
-CID=$(docker create fritingo/robot-skill:v3.3.0)
+          <h3>離線 Docker Bundle（v3.7.0）</h3>
+          <button class="copy-btn" data-copy="docker pull fritingo/robot-skill:v3.7.0&#10;CID=$(docker create fritingo/robot-skill:v3.7.0)&#10;docker cp &quot;${CID}:/opt/bundle/robot-skill-v3-bundle.zip&quot; ./robot-skill-v3-bundle.zip&#10;docker rm -f &quot;$CID&quot; >/dev/null">複製</button>
+          <pre>docker pull fritingo/robot-skill:v3.7.0
+CID=$(docker create fritingo/robot-skill:v3.7.0)
 docker cp "${CID}:/opt/bundle/robot-skill-v3-bundle.zip" ./robot-skill-v3-bundle.zip
 docker rm -f "$CID" >/dev/null</pre>
         </div>
