@@ -372,7 +372,7 @@ def main() -> int:
         while not stop_flag.exists() and (time.monotonic() - start_wall) < args.max_seconds:
             robot.apply_action(ArticulationAction(joint_positions=target_q))
             exec_active = exec_active_flag.exists()
-            do_render = exec_active and (step_idx % 6 == 0)
+            do_render = exec_active and (step_idx % 10 == 0)
             world.step(render=do_render)
             sim_t += dt
             step_idx += 1
@@ -404,9 +404,18 @@ def main() -> int:
                 pub_js.publish(js)
                 rclpy.spin_once(node, timeout_sec=0.0)
 
-            if do_render and vp is not None and frame_idx < 240:
+            if do_render and vp is not None and frame_idx < 360:
                 capture_viewport_to_file(vp, str(frames_dir / f"frame_{frame_idx:04d}.png"))
                 frame_idx += 1
+
+        # Copy 3 evenly spaced keyframes covering the full 4-station sequence
+        import shutil
+        if frame_idx >= 5:
+            for label, frac in (("gate4_key_left.png", 0.20), ("gate4_key_transit.png", 0.50), ("gate4_key_right.png", 0.80)):
+                idx = min(frame_idx - 1, max(0, int(frame_idx * frac)))
+                src = frames_dir / f"frame_{idx:04d}.png"
+                if src.is_file():
+                    shutil.copy2(src, out_dir / label)
 
         rmse = float(np.sqrt(np.mean(np.asarray(sq_errs)))) if sq_errs else 0.0
         mp4_path = out_dir / "gate4_closed_loop.mp4"

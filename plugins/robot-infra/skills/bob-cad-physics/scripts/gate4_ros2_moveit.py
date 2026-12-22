@@ -124,12 +124,12 @@ class MoveItBridgeNode(Node):
             for n, p in zip(traj_names, pt.positions):
                 if n in self.name_to_idx:
                     nxt[self.name_to_idx[n]] = float(p)
-            sub_steps = max(4, int(math.ceil(float(np.max(np.abs(nxt - cur))) / 0.015)))
+            sub_steps = max(8, int(math.ceil(float(np.max(np.abs(nxt - cur))) / 0.008)))
             for k in range(1, sub_steps + 1):
                 a = k / float(sub_steps)
                 s = a * a * (3.0 - 2.0 * a)
                 self._publish_cmd(cur + (nxt - cur) * s)
-                time.sleep(0.025)
+                time.sleep(0.020)
             cur = nxt
 
         for _ in range(18):

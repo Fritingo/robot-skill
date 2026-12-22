@@ -128,7 +128,7 @@ joints:
     axis: [0.0, 1.0, 0.0]
     lower: -2.3562
     upper: 2.3562
-    effort: 150.0
+    effort: 180.0
     velocity: 2.5
     damping: 1.2
     friction: 0.25
@@ -144,7 +144,7 @@ joints:
     axis: [0.0, 0.0, 1.0]
     lower: -3.14159
     upper: 3.14159
-    effort: 80.0
+    effort: 100.0
     velocity: 3.0
     damping: 0.8
     friction: 0.15
