@@ -2,10 +2,10 @@
 
 ## 1. Executive Summary
 
-A 6-DOF industrial benchmark arm (`bob_arm6`) was built completely from scratch using parametric SI-unit **Bob v1.0.3** `.pipe` scripts (zero external premade models), processed through **Blender 4.5.17 LTS** (Smart UV + Cycles PBR texture bake + simplified convex hull collision export), converted into **REP-103 URDF + MoveIt 2 SRDF/YAML** with exact tetrahedral 3×3 inertials and concentrated harmonic-drive motor masses, and verified end-to-end inside **Isaac Sim 6.2 (Kit 110.4, RTX 4070 Ti SUPER, PhysX TGS)** and **ROS 2 Jazzy** across 3 self-iterations.
+A 6-DOF industrial benchmark arm (`bob_arm6`) plus its brass calibration block fixture (`calib_block`) were built completely from scratch using parametric SI-unit **Bob v1.0.3** `.pipe` scripts (zero external premade models), processed through **Blender 4.5.17 LTS** (Smart UV + Cycles PBR texture bake + simplified convex hull collision export), converted into **REP-103 URDF + MoveIt 2 SRDF/YAML** with exact tetrahedral 3×3 inertials and concentrated harmonic-drive motor masses, and verified end-to-end inside **Isaac Sim 6.2 (Kit 110.4, RTX 4070 Ti SUPER, PhysX TGS)** and **ROS 2 Jazzy + MoveIt 2 `move_group`** across 3 self-iterations.
 
-- **Iteration 3 Clean-Slate Result**: **100% PASS (`ok: true`)** across all 4 deterministic gates in **44 seconds** with **zero manual intervention** (`run_one_shot_pipeline.py --clean`).
-- **Media footprint**: `doc/assets/bob-arm6-verification/` total **972 KB** (`gate3_gravity_hold.png`, `frame_0060.png`, `frame_0120.png`, `gate4_closed_loop.mp4`, `gate4_closed_loop_preview.gif`).
+- **Iteration 3 Clean-Slate Result**: **100% PASS (`ok: true`)** across all 4 deterministic gates in **40 seconds** with **zero manual intervention** (`run_one_shot_pipeline.py --clean`).
+- **Media footprint**: `doc/assets/bob-arm6-verification/` total **1.3 MB** (`gate3_gravity_hold.png`, `frame_0060.png`, `frame_0120.png`, `gate4_closed_loop.mp4`, `gate4_closed_loop_preview.gif`).
 
 ## 2. Self-Iteration Root-Cause & Improvement Log
 
@@ -17,17 +17,19 @@ A 6-DOF industrial benchmark arm (`bob_arm6`) was built completely from scratch 
 | **Iter 1** | `add_default_ground_plane()` stalled 20s offline | Attempts S3 Nucleus asset fetch in Air-Gap mode | Replaced with local `UsdGeom.Cube` + `UsdPhysics.CollisionAPI` |
 | **Iter 2** | `URDFCreateImportConfig` command missing | Removed legacy command API in Isaac Sim 6.2 | Migrated to `URDFImporter` / `URDFImporterConfig` (`isaacsim.asset.importer.urdf`) |
 | **Iter 2** | Gate 3 visual QA showed links rotated 90° | Blender 4.5 `bpy.ops.wm.obj_export()` defaults to Y-up | Enforced `forward_axis="Y", up_axis="Z"` in `blender_bob_to_usd.py` |
-| **Iter 2** | Gate 4 peak effort saturation `0.9997 >= 0.95` | 40-step ramp induced transient acceleration torque spike | Increased minimum-jerk smoothstep ramp to **80 steps** in `gate4_ros2_moveit.py` (peak dropped to **0.778**) |
-| **Iter 3** | Clean-slate `--clean` run | — | **All 4 Gates exited `0` (`ok: true`) on first shot in 44 s** |
+| **Iter 2b (Audit)** | Gate 3 `HasAPI(DriveAPI)` missed; no `armature` | `URDFImporter` logs actuator created without gain params | Applied `DriveAPI.Apply(prim, "angular")`, `PhysxJointAPI` (`armature`), and post-reset `ArticulationController.set_gains()` (enforced `kp <= 1e5`) |
+| **Iter 2b (Audit)** | Gate 4 lacked real MoveIt 2 `move_group` | Only published `/joint_command` directly | Upgraded `gate4_ros2_moveit.py` to launch `robot_state_publisher` + MoveIt 2 `move_group`, query `/compute_ik`, and execute OMPL `/move_action` via `FollowJointTrajectory` |
+| **Iter 2b (Audit)** | `move_group` crashed on `qos_overrides./clock` | ROS 2 Jazzy `--params-file` race with `use_sim_time: true` | Set `use_sim_time: false` on `move_group` and stamped `/joint_states` with `node.get_clock().now().to_msg()` |
+| **Iter 3** | Clean-slate `--clean` run | — | **All 4 Gates exited `0` (`ok: true`) on first shot in 40 s** |
 
 ## 3. Iteration 3 Quantitative Gate Results
 
 ### Gate 1 — CAD Watertightness, Topology & Exact 3×3 Inertials (`gate1_cad.py`)
-- **Parts checked**: `7/7` (`base_link`, `shoulder_link`, `upper_arm_link`, `elbow_link`, `forearm_link`, `wrist_link`, `flange_link`)
-- **Watertight / Manifold**: `watertight == true`, `boundary_edges == 0`, `non_manifold_edges == 0`, `shell_count == 1` (all 7 parts)
+- **Parts checked**: `8/8` (`base_link`, `shoulder_link`, `upper_arm_link`, `elbow_link`, `forearm_link`, `wrist_link`, `flange_link`, `calib_block`)
+- **Watertight / Manifold**: `watertight == true`, `boundary_edges == 0`, `non_manifold_edges == 0`, `shell_count == 1` (all 8 parts)
 - **Warnings**: `0`
-- **Bbox envelope tolerance**: `<= 0.5 mm` (`glTF Y-up -> Blender Z-up` verified at **`0.0 mm`** error on all 7 links)
-- **Inertial tensors**: Exact tetrahedral divergence-theorem volume/CoM/3×3 tensor + real engineering densities (`ss304=7930`, `al6061=2700`, `cfrp=1600`, `brass=8500 kg/m³`) + concentrated harmonic-drive masses; all pass symmetry, positive-definiteness, and triangle inequalities.
+- **Bbox envelope tolerance**: `<= 0.5 mm` (`glTF Y-up -> Blender Z-up` verified at **`0.0 mm`** error on all 8 parts)
+- **Inertial tensors**: Exact tetrahedral divergence-theorem volume/CoM/3×3 tensor + real engineering densities + concentrated harmonic-drive masses; all pass symmetry, positive-definiteness, and triangle inequalities.
 
 ### Gate 2 — Kinematics & Inertia Static Audit (`gate2_kinematics_inertia.py`)
 | Metric | Result | Threshold | Status |
@@ -41,32 +43,34 @@ A 6-DOF industrial benchmark arm (`bob_arm6`) was built completely from scratch 
 ### Gate 3 — Isaac Sim 6.2 PhysX TGS Stability (`gate3_isaac_physics.py`)
 | Metric | Result | Threshold | Status |
 | --- | --- | --- | --- |
+| Finite PD `kp` (`applied_kps`) | `[3200, 4800, 3600, 1600, 1200, 800]` | all `<= 1e5` | PASS |
+| Rotor `armature` (`applied_armatures`) | `[0.08, 0.12, 0.08, 0.04, 0.03, 0.02]` | all `> 0` | PASS |
 | Gravity-hold duration (`240 Hz`, TGS) | `5.0 s` (`1200` steps) | `>= 5.0 s` | PASS |
-| Steady-state max joint droop | **`0.0038 deg`** | `< 0.5 deg` | PASS |
-| Last-1s jitter std | **`0.000018 deg`** | `< 0.05 deg` | PASS |
+| Steady-state max joint droop (J2) | **`0.353 deg`** | `< 0.5 deg` | PASS |
+| Last-1s jitter std | **`0.000011 deg`** | `< 0.05 deg` | PASS |
 | Calibration block penetration | **`0.000016 mm`** | `< 3.0 mm` | PASS |
-| Calibration block max rebound `vz` | **`-0.000005 m/s`** | `< 0.25 m/s` | PASS |
 
-### Gate 4 — ROS 2 Jazzy Closed-Loop Tracking (`gate4_isaac_ros2_sim.py` + `gate4_ros2_moveit.py`)
+### Gate 4 — Real MoveIt 2 + ROS 2 Jazzy Closed-Loop (`gate4_isaac_ros2_sim.py` + `gate4_ros2_moveit.py`)
 | Metric | Result | Threshold | Status |
 | --- | --- | --- | --- |
-| Targets executed | **`4 / 4`** | `>= 4` | PASS |
-| Max final joint error across targets | **`0.000048 rad`** | `< 0.05 rad` | PASS |
-| Closed-loop Joint RMSE | **`0.00251 rad`** | `< 0.08 rad` | PASS |
-| Peak effort saturation ratio | **`0.778`** | `< 0.95` | PASS |
-| Captured RTX frames | `160` (`1280x720`, 20 fps) | `>= 5` | PASS |
+| `/compute_ik` success rate | **`4 / 4 (100%)`** (`0.00001–0.004 mm` residual) | `100%` | PASS |
+| OMPL RRTConnect `/move_action` | **`4 / 4 (100%)`** (`2 / 13 / 18 / 15` waypoints) | `100%` | PASS |
+| Final EE position errors | `2.49 / 2.37 / 6.00 / 2.46 mm` | `< 15.0 mm` | PASS |
+| Closed-loop Joint RMSE | **`0.00444 rad`** | `< 0.05 rad` | PASS |
+| Peak effort saturation ratio | **`0.279`** | `< 0.90` | PASS |
+| Captured RTX frames | `240` (`1280x720`, 20 fps) | `>= 5` | PASS |
 
 ## 4. Visual Evidence (Real Isaac Sim 6.2 RTX Renders)
 
-- Gate 3 (5s cantilevered gravity-hold + resting calibration block):
+- Gate 3 (5s cantilevered gravity-hold with finite PD/`armature` + resting calibration block):
   ![Gate 3 Gravity Hold](assets/bob-arm6-verification/gate3_gravity_hold.png)
-- Gate 4 (ROS 2 Jazzy closed-loop frame 60):
+- Gate 4 (MoveIt 2 OMPL closed-loop frame 60):
   ![Gate 4 Frame 60](assets/bob-arm6-verification/frame_0060.png)
-- Gate 4 (ROS 2 Jazzy closed-loop frame 120):
+- Gate 4 (MoveIt 2 OMPL closed-loop frame 120 with visible crimson `CentralPillar` obstacle):
   ![Gate 4 Frame 120](assets/bob-arm6-verification/frame_0120.png)
-- Preview GIF (177 KB):
+- Preview GIF (315 KB):
   ![Gate 4 Preview GIF](assets/bob-arm6-verification/gate4_closed_loop_preview.gif)
-- Full H.264 MP4 (53 KB): [gate4_closed_loop.mp4](assets/bob-arm6-verification/gate4_closed_loop.mp4)
+- Full H.264 MP4 (105 KB): [gate4_closed_loop.mp4](assets/bob-arm6-verification/gate4_closed_loop.mp4)
 
 ## 5. Sim-to-Real Real-Hardware SysID Calibration Checklist
 

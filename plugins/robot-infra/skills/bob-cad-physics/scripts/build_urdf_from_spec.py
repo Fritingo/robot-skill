@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     (moveit_dir / "joint_limits.yaml").write_text(yaml.safe_dump(jlim_cfg, sort_keys=False), encoding="utf-8")
 
     ompl_cfg = {
-        "planning_plugin": "ompl_interface/OMPLPlanner",
+        "planning_plugins": ["ompl_interface/OMPLPlanner"],
         "request_adapters": [
             "default_planning_request_adapters/ResolveConstraintFrames",
             "default_planning_request_adapters/ValidateWorkspaceBounds",
@@ -270,6 +270,46 @@ def main(argv: list[str] | None = None) -> int:
         },
     }
     (moveit_dir / "moveit_controllers.yaml").write_text(yaml.safe_dump(ctrl_cfg, sort_keys=False), encoding="utf-8")
+
+    urdf_xml = urdf_path.read_text(encoding="utf-8")
+    srdf_xml = srdf_path.read_text(encoding="utf-8")
+    rsp_params = {
+        "robot_state_publisher": {
+            "ros__parameters": {
+                "use_sim_time": True,
+                "robot_description": urdf_xml,
+            }
+        }
+    }
+    (moveit_dir / "rsp_params.yaml").write_text(yaml.safe_dump(rsp_params, sort_keys=False), encoding="utf-8")
+
+    mg_params = {
+        "move_group": {
+            "ros__parameters": {
+                "use_sim_time": False,
+                "robot_description": urdf_xml,
+                "robot_description_semantic": srdf_xml,
+                "robot_description_kinematics": kin_cfg,
+                "robot_description_planning": jlim_cfg,
+                "planning_pipelines": ["ompl"],
+                "default_planning_pipeline": "ompl",
+                "ompl": ompl_cfg,
+                "moveit_manage_controllers": True,
+                "moveit_controller_manager": ctrl_cfg["moveit_controller_manager"],
+                "moveit_simple_controller_manager": ctrl_cfg["moveit_simple_controller_manager"],
+                "trajectory_execution": {
+                    "allowed_execution_duration_scaling": 4.0,
+                    "allowed_goal_duration_margin": 5.0,
+                    "allowed_start_tolerance": 0.08,
+                },
+                "publish_planning_scene": True,
+                "publish_geometry_updates": True,
+                "publish_state_updates": True,
+                "publish_transforms_updates": True,
+            }
+        }
+    }
+    (moveit_dir / "move_group_params.yaml").write_text(yaml.safe_dump(mg_params, sort_keys=False), encoding="utf-8")
 
     print(
         json.dumps(

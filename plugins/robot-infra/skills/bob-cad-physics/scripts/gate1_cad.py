@@ -121,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
 
         part_reports[name] = {
             "material": mat_key,
+            "visual_material": item.get("visual_material") or mat_key,
             "density_kg_m3": rho,
             "bob_eval": bob_info,
             "topology": topo,

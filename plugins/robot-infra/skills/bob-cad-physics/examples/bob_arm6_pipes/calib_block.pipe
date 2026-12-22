@@ -1,0 +1,4 @@
+# bob_arm6 calibration block fixture (80 mm brass cube, Z-up meters)
+_size = 0.080
+
+calib_block = box(_size, _size, _size, z0=0.0) | mat("brass")

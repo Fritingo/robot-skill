@@ -13,6 +13,18 @@ gate4_joint_targets:
   - [-0.50, 0.55, -0.65, -0.25, 0.40, -0.20]
   - [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
+gate4_obstacle:
+  name: CentralPillar
+  center: [0.32, 0.0, 0.42]
+  size: [0.08, 0.08, 0.84]
+
+fixtures:
+  - name: calib_block
+    pipe: calib_block.pipe
+    material: brass
+    visual_material: brass
+    expected_bbox_size_m: [0.080, 0.080, 0.080]
+
 links:
   - name: base_link
     pipe: base_link.pipe
@@ -88,8 +100,9 @@ joints:
     velocity: 2.5
     damping: 1.5
     friction: 0.3
-    kp: 4500.0
-    kd: 180.0
+    armature: 0.08
+    kp: 3200.0
+    kd: 160.0
   - name: joint2
     type: revolute
     parent: shoulder_link
@@ -103,8 +116,9 @@ joints:
     velocity: 2.2
     damping: 2.0
     friction: 0.4
-    kp: 8000.0
-    kd: 320.0
+    armature: 0.12
+    kp: 4800.0
+    kd: 240.0
   - name: joint3
     type: revolute
     parent: upper_arm_link
@@ -118,8 +132,9 @@ joints:
     velocity: 2.5
     damping: 1.2
     friction: 0.25
-    kp: 6000.0
-    kd: 240.0
+    armature: 0.08
+    kp: 3600.0
+    kd: 180.0
   - name: joint4
     type: revolute
     parent: elbow_link
@@ -133,8 +148,9 @@ joints:
     velocity: 3.0
     damping: 0.8
     friction: 0.15
-    kp: 2500.0
-    kd: 100.0
+    armature: 0.04
+    kp: 1600.0
+    kd: 80.0
   - name: joint5
     type: revolute
     parent: forearm_link
@@ -148,8 +164,9 @@ joints:
     velocity: 3.0
     damping: 0.6
     friction: 0.12
-    kp: 1800.0
-    kd: 75.0
+    armature: 0.03
+    kp: 1200.0
+    kd: 60.0
   - name: joint6
     type: revolute
     parent: wrist_link
@@ -163,8 +180,9 @@ joints:
     velocity: 3.14
     damping: 0.4
     friction: 0.08
-    kp: 1200.0
-    kd: 50.0
+    armature: 0.02
+    kp: 800.0
+    kd: 40.0
 
 tool0:
   name: tool0

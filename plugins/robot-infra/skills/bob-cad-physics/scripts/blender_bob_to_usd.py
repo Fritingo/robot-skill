@@ -228,7 +228,11 @@ def main() -> int:
         parts_to_process = list(spec.get("links", [])) + list(spec.get("fixtures", []))
     else:
         parts_to_process = [
-            {"name": k, "material": v.get("material", "al6061")}
+            {
+                "name": k,
+                "material": v.get("material", "al6061"),
+                "visual_material": v.get("visual_material") or v.get("material", "al6061"),
+            }
             for k, v in gate1.get("parts", {}).items()
         ]
     report_links: dict[str, Any] = {}

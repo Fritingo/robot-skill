@@ -129,20 +129,92 @@ def main() -> int:
         sun.CreateAngleAttr(1.0)
         UsdGeom.XformCommonAPI(sun).SetRotate(Gf.Vec3f(45.0, -30.0, 20.0))
 
-        # Apply realistic joint drives + PhysX solver iterations on articulation root
+        # Apply realistic PBR UsdPreviewSurface materials matching spec visual_material
+        pbr_presets = {
+            "al6061": ((0.72, 0.75, 0.80), 0.90, 0.28),
+            "aluminum": ((0.72, 0.75, 0.80), 0.90, 0.28),
+            "ss304": ((0.58, 0.61, 0.66), 0.95, 0.22),
+            "steel": ((0.45, 0.48, 0.52), 0.95, 0.30),
+            "cfrp": ((0.12, 0.13, 0.15), 0.20, 0.35),
+            "brass": ((0.85, 0.65, 0.22), 0.95, 0.24),
+            "dark_anodized": ((0.14, 0.17, 0.22), 0.85, 0.32),
+            "safety_orange": ((0.90, 0.33, 0.06), 0.22, 0.38),
+        }
+        from pxr import UsdShade
+
+        link_mats = {
+            lk["name"]: lk.get("visual_material") or lk.get("material", "al6061")
+            for lk in spec.get("links", [])
+        }
+        created_mats = {}
+        for lk_name, mkey in link_mats.items():
+            rgb, met, rgh = pbr_presets.get(mkey, pbr_presets["al6061"])
+            mpath = Sdf.Path(f"/World/Looks/mat_{lk_name}")
+            mat = UsdShade.Material.Define(stage, mpath)
+            shader = UsdShade.Shader.Define(stage, mpath.AppendPath("PreviewSurface"))
+            shader.CreateIdAttr("UsdPreviewSurface")
+            shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
+            shader.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(float(met))
+            shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(float(rgh))
+            mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
+            created_mats[lk_name] = mat
+        for prim in stage.Traverse():
+            if not prim.GetPath().HasPrefix(Sdf.Path(prim_path)):
+                continue
+            if prim.GetName() in created_mats:
+                UsdShade.MaterialBindingAPI.Apply(prim).Bind(
+                    created_mats[prim.GetName()],
+                    bindingStrength=UsdShade.Tokens.strongerThanDescendants,
+                )
+            elif prim.IsA(UsdGeom.Mesh):
+                p = prim.GetParent()
+                while p.IsValid() and p.GetPath() != Sdf.Path(prim_path):
+                    if p.GetName() in created_mats:
+                        UsdShade.MaterialBindingAPI.Apply(prim).Bind(
+                            created_mats[p.GetName()],
+                            bindingStrength=UsdShade.Tokens.strongerThanDescendants,
+                        )
+                        rgb, _, _ = pbr_presets.get(link_mats[p.GetName()], pbr_presets["al6061"])
+                        UsdGeom.Gprim(prim).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
+                        break
+                    p = p.GetParent()
+
+        # Apply realistic finite PD drives + armature + PhysX solver iterations
         physx_art = PhysxSchema.PhysxArticulationAPI.Apply(art_prim)
         physx_art.CreateSolverPositionIterationCountAttr(24)
         physx_art.CreateSolverVelocityIterationCountAttr(8)
 
-        actuated_joints = {j["name"]: j for j in spec["joints"] if j.get("type", "revolute") != "fixed"}
+        actuated_list = [j for j in spec["joints"] if j.get("type", "revolute") != "fixed"]
+        actuated_joints = {j["name"]: j for j in actuated_list}
+        applied_kps = []
+        applied_kds = []
+        applied_armatures = []
+        applied_efforts = []
+        for jspec in actuated_list:
+            kp = float(jspec.get("kp", 1200.0))
+            kd = float(jspec.get("kd", 80.0))
+            arm = float(jspec.get("armature", 0.05))
+            eff = float(jspec.get("effort", 120.0))
+            if kp > 1e5:
+                raise ValueError(f"joint {jspec['name']}: kp={kp} exceeds realistic finite limit 1e5")
+            if arm <= 0.0:
+                raise ValueError(f"joint {jspec['name']}: armature={arm} must be > 0")
+            applied_kps.append(kp)
+            applied_kds.append(kd)
+            applied_armatures.append(arm)
+            applied_efforts.append(eff)
+
         for prim in stage.Traverse():
-            if prim.GetName() in actuated_joints and prim.HasAPI(UsdPhysics.DriveAPI):
+            if prim.GetName() in actuated_joints:
                 jspec = actuated_joints[prim.GetName()]
-                drive = UsdPhysics.DriveAPI.Get(prim, "angular")
-                if drive:
-                    drive.GetStiffnessAttr().Set(float(jspec.get("kp", 1200.0)))
-                    drive.GetDampingAttr().Set(float(jspec.get("kd", 80.0)))
-                    drive.GetMaxForceAttr().Set(float(jspec.get("effort", 120.0)))
+                drive = UsdPhysics.DriveAPI.Apply(prim, "angular")
+                drive.GetTypeAttr().Set("force")
+                drive.GetStiffnessAttr().Set(float(jspec.get("kp", 1200.0)))
+                drive.GetDampingAttr().Set(float(jspec.get("kd", 80.0)))
+                drive.GetMaxForceAttr().Set(float(jspec.get("effort", 120.0)))
+                pj = PhysxSchema.PhysxJointAPI.Apply(prim)
+                pj.CreateArmatureAttr(float(jspec.get("armature", 0.05)))
+                pj.CreateJointFrictionAttr(float(jspec.get("friction", 0.1)))
 
         # Add calibration block for contact stability test (Test 3B)
         block = world.scene.add(
@@ -152,12 +224,20 @@ def main() -> int:
                 position=np.array([0.45, 0.25, 0.10]),
                 scale=np.array([0.08, 0.08, 0.08]),
                 mass=0.5,
-                color=np.array([0.85, 0.45, 0.12]),
+                color=np.array([0.85, 0.65, 0.22]),
             )
         )
 
         robot = world.scene.add(SingleArticulation(prim_path=prim_path, name=spec["robot_name"]))
         world.reset()
+
+        # Explicitly enforce finite PD gains & max efforts on ArticulationController
+        ctrl = robot.get_articulation_controller()
+        ctrl.set_gains(
+            kps=np.array(applied_kps, dtype=np.float64),
+            kds=np.array(applied_kds, dtype=np.float64),
+        )
+        ctrl.set_max_efforts(np.array(applied_efforts, dtype=np.float64))
 
         hold_q = np.array(spec.get("gravity_hold_q", spec.get("ready_q", [0.0] * len(actuated_joints))), dtype=np.float64)
         robot.set_joint_positions(hold_q)
@@ -238,6 +318,9 @@ def main() -> int:
             "block_penetration_mm": penetration_m * 1000.0,
             "block_max_rebound_vz_m_s": max_rebound_vz,
             "block_final_vz_m_s": final_block_vz,
+            "applied_kps": applied_kps,
+            "applied_kds": applied_kds,
+            "applied_armatures": applied_armatures,
             "screenshot": str(shot_path),
             "errors": errors,
         }
