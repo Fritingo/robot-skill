@@ -23,3 +23,7 @@ Non-negotiable invariants for Fritingo/robot-infra **v3.0.0** (`fritingo/robot-i
 ## 5. Blender 4.5 + MCP + USD QA Gate
 - **Blender MCP**: Launch via `blender-mcp-launch` (`127.0.0.1:9876`, `mcp-for-blender`).
 - **USD Export & Collision**: Meters (`scale_length = 1.0`), apply transforms before `bpy.ops.wm.usd_export`, keep `export_materials=True`, and include `COL_Collision` / collision proxy meshes + QA gate before Isaac Sim import.
+
+## 6. Bob CAD/Physics QA Gate (`bob v1.0.3`)
+- **Pinned Air-Gap Install**: Verify exact SHA256 before executing `bob`.
+- **CAD & Kinematics Gate**: Every `.pipe` part must pass `bob_physics_gate.py --pipe` (`watertight == true`, `warnings == []`, `components == 1`, expected `genus`, exact `bbox` contact, real `mass = rho * volume`). Every robot link must live in its local joint frame driven by parent-child `FK(q)` and pass `--check-kinematics`.

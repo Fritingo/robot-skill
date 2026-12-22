@@ -1,0 +1,20 @@
+# Parametric M24 bolt + brass hex nut (genus=1) for Bob v1.0.3
+# Z up, metres. Verified with: bob eval --json bolt_nut_pair.pipe
+
+_shank_r = 0.012
+_shank_h = 0.060
+_head_r = 0.020
+_head_h = 0.015
+_nut_r = 0.020
+_nut_h = 0.018
+_bore_r = 0.0135
+
+_bolt_head = polygon(6, _head_r, _head_h, z0=0.0) | mat("steel")
+_bolt_shank = cyl(_shank_r, _shank_h, segs=32, z0=_head_h) | mat("steel")
+bolt = _bolt_head | add(_bolt_shank) | mat("steel")
+
+nut = (
+    polygon(6, _nut_r, _nut_h, z0=_head_h + _shank_h - _nut_h - 0.010)
+    | cut(cyl(_bore_r, _nut_h + 0.004, segs=32, z0=_head_h + _shank_h - _nut_h - 0.012))
+    | mat("brass")
+)

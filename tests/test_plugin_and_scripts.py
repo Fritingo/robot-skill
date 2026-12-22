@@ -1,4 +1,4 @@
-"""Unit tests for the robot-infra v3.3.0 plugin and its scripts (standard library only).
+"""Unit tests for the robot-infra v3.4.0 plugin and its scripts (standard library only).
 
 Run:  python3 -W error::ResourceWarning -m unittest discover -s tests -v
 """
@@ -79,6 +79,7 @@ class PluginAndExamples(unittest.TestCase):
     EXPECTED_SKILLS = (
         "robot-infra-orchestrator",
         "blender-mcp-usd",
+        "bob-cad-physics",
         "isaac-sim-scene-sim",
         "isaac-sim-autonomy-sdg",
         "ros2-isaac-bridge-ops",
@@ -764,7 +765,7 @@ class V330InfraV3Alignment(unittest.TestCase):
     def test_plugin_version_is_330(self) -> None:
         with open(os.path.join(PLUGIN, "plugin.json"), encoding="utf-8") as fh:
             manifest = json.load(fh)
-        self.assertEqual(manifest["version"], "3.3.0")
+        self.assertEqual(manifest["version"], "3.4.0")
 
     def test_preflight_v3_b3_nas_xrdp_ssh_and_fastdds_shm(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -945,3 +946,97 @@ class V330InfraV3Alignment(unittest.TestCase):
                     if token in txt:
                         hits.append((os.path.relpath(p, ROOT), token))
         self.assertEqual(hits, [], f"Stale v2 leftovers found: {hits}")
+
+
+class BobPhysicsGateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.mod = load("bob-cad-physics", "bob_physics_gate")
+
+    def test_dry_run_pipe_and_kinematics(self) -> None:
+        rc, out = call_main(self.mod, ["--pipe", "part.pipe", "--material", "brass", "--dry-run"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(json.loads(out)["dry_run"])
+        rc, out = call_main(self.mod, ["--check-kinematics", "traj.json", "--dry-run"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(json.loads(out)["dry_run"])
+
+    def test_validate_bob_eval_failures_and_inertials(self) -> None:
+        good = {
+            "parts": {
+                "bolt": {
+                    "watertight": True,
+                    "volume": 1e-5,
+                    "bbox_min": [0.0, 0.0, 0.0],
+                    "bbox_max": [0.02, 0.02, 0.06],
+                },
+                "nut": {
+                    "watertight": True,
+                    "genus": 1,
+                    "volume": 1e-5,
+                    "bbox_min": [0.0, 0.0, 0.06],
+                    "bbox_max": [0.02, 0.02, 0.08],
+                },
+            },
+            "warnings": [],
+        }
+        self.assertEqual(
+            self.mod.validate_bob_eval(good, expect_genus={"nut": 1}, contacts=[("nut", "bolt", 1e-3)]),
+            [],
+        )
+        inertials = self.mod.compute_inertials(good["parts"], "brass")
+        self.assertAlmostEqual(inertials["nut"]["mass_kg"], 8500.0 * 1e-5)
+        self.assertGreater(inertials["nut"]["izz"], 0.0)
+
+        bad = {
+            "parts": {
+                "nut": {
+                    "watertight": False,
+                    "components": 2,
+                    "genus": 0,
+                    "volume": 1e-5,
+                    "bbox_min": [0.0, 0.0, 0.07],
+                    "bbox_max": [0.02, 0.02, 0.09],
+                }
+            },
+            "warnings": ["almost touch"],
+        }
+        errs = self.mod.validate_bob_eval(bad, expect_genus={"nut": 1})
+        self.assertGreaterEqual(len(errs), 4)
+
+    def test_check_kinematics_detects_floating_gripper_and_pitch_error(self) -> None:
+        bad_traj = {
+            "timesteps": [
+                {
+                    "t": 0.0,
+                    "link_detach_m": 0.005,
+                    "grasped": True,
+                    "nut_socket_error_m": 0.002,
+                    "z": 0.05,
+                    "z0": 0.05,
+                    "pitch": 0.003,
+                    "theta_rad": 2.0 * 3.141592653589793,
+                    "coaxial_error_m": 0.002,
+                    "min_z": -0.001,
+                }
+            ]
+        }
+        errs = self.mod.validate_kinematics(bad_traj)
+        self.assertEqual(len(errs), 5)
+
+        good_traj = {
+            "timesteps": [
+                {
+                    "t": 0.0,
+                    "link_detach_m": 0.0,
+                    "grasped": True,
+                    "nut_socket_error_m": 0.0,
+                    "z": 0.047,
+                    "z0": 0.05,
+                    "pitch": 0.003,
+                    "theta_rad": 2.0 * 3.141592653589793,
+                    "coaxial_error_m": 0.0,
+                    "min_z": 0.0,
+                }
+            ]
+        }
+        self.assertEqual(self.mod.validate_kinematics(good_traj), [])

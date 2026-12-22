@@ -1,4 +1,4 @@
-# robot-skill (v3.3.0)
+# robot-skill (v3.4.0)
 
 給 Agent 使用的 **Blender 4.5 + Isaac Sim 6.2 + ROS 2 Jazzy + MoveIt 2** 技能包，針對 [Fritingo/robot-infra](https://github.com/Fritingo/robot-infra) **v3.0.0**（100 租戶 / 4 台專用 GPU 節點 / 5 個團隊 Namespace / 純內網 Air-Gap 無 HTTPS / 固定 `dev` UID 1000 / B3 + NAS 7 重掛載〔Podman 雙模式：預設 `robot-local-path` 本機 NVMe PVC 或選配傳統 `emptyDir`〕 / XFCE4 X11 + WebRTC `status.hostIP` / 雙零迴圈 Helm Charts `robot-platform` + `robot-workspace` / 唯讀 Prometheus+Grafana DCGM 監控）設計。
 產出為一個 Antigravity 外掛：`plugins/robot-infra/`（詳見其 [README](plugins/robot-infra/README.md)）。
@@ -11,7 +11,7 @@
 | Repository | 版本 | Docker Hub / Registry Tags | 職責 |
 | :--- | :---: | :--- | :--- |
 | `Fritingo/robot-infra` | **v3.0.0** | `registry.internal:5000/robot-infra/workspace:3.0.0`（Docker Hub: `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`） | 100 租戶 Air-Gap HTTP-Only K8s GPU 桌面平台、雙模式 Podman 儲存（預設 `robot-local-path` NVMe PVC / 選配 `emptyDir`）、雙 Helm Charts (`robot-platform` + `robot-workspace`) |
-| `Fritingo/robot-skill` | **v3.3.0** | `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`（離線 Skill Bundle，基底 `busybox:1.38-musl`） | 6 核心技能與 5 支 CLI 靜態/實機預檢工具 (`plugins/robot-infra/`, `version: 3.3.0`) |
+| `Fritingo/robot-skill` | **v3.4.0** | `fritingo/robot-skill:v3`, `:v3.4.0`, `:latest`（離線 Skill Bundle，基底 `busybox:1.38-musl`） | 7 核心技能（含 `bob-cad-physics`）與 6 支 CLI 靜態/實機預檢工具 (`plugins/robot-infra/`, `version: 3.4.0`) |
 | `Fritingo/robot-curobo` | **v1.2.0** | Skill Bundle: `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`；內層執行映像: `localhost/robot-curobo:v2-jazzy`（`registry.internal:5000/robot-curobo:v2-jazzy`） | 可組合 GPU 運動規劃 (`curobo-podman-motion`)，支援 NAS 持久化 JIT 快取 `/home/dev/.local/curobo_cache/{warp,curobo}` |
 
 ### 離線 Air-Gap Docker Images 總覽（詳見 `robot-infra/doc/01-production-deploy.md`）
@@ -55,7 +55,7 @@
 
 ```text
 .agents/plugins.json                      # 讓本工作區發現 plugins/
-plugins/robot-infra/                      # v3.3.0 外掛（plugin.json、rules、6 個 skills）
+plugins/robot-infra/                      # v3.4.0 外掛（plugin.json、rules、7 個 skills，含 bob-cad-physics）
 tests/test_plugin_and_scripts.py          # unittest（無第三方依賴）
 install.sh / install.ps1                  # 安裝到 Antigravity / Claude Code / Codex
 Dockerfile.bundle                         # 離線 Docker Bundle（fritingo/robot-skill:v3.3.0）

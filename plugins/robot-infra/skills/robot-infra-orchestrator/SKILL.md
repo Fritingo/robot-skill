@@ -35,6 +35,7 @@ See [references/robot-infra-v6-env.md](references/robot-infra-v6-env.md) for ful
 | Task Domain | Target Skill |
 | :--- | :--- |
 | Blender 4.5 modeling, `blender-mcp-launch`, `COL_Collision`, QA gate, USD export | [blender-mcp-usd](../blender-mcp-usd/SKILL.md) |
+| Parametric Bob `.pipe` CAD, watertight/genus/bbox QA gate, inertial math, FK(q) kinematics check | [bob-cad-physics](../bob-cad-physics/SKILL.md) |
 | Isaac Sim 6.2 scene, URDF/MJCF, physics, sensors, rendering | [isaac-sim-scene-sim](../isaac-sim-scene-sim/SKILL.md) |
 | Navigation, manipulation/IK, Replicator SDG, action/event data | [isaac-sim-autonomy-sdg](../isaac-sim-autonomy-sdg/SKILL.md) |
 | ROS 2 Jazzy, FastDDS (`fastdds-localhost.xml`), MoveIt 2, `mig-podman`, Isaac ROS 2 bridge | [ros2-isaac-bridge-ops](../ros2-isaac-bridge-ops/SKILL.md) |
