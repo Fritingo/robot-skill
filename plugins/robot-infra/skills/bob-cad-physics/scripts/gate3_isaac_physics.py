@@ -103,12 +103,23 @@ def main() -> int:
         dt = 1.0 / 240.0
         world = World(stage_units_in_meters=1.0, physics_dt=dt, rendering_dt=1.0 / 30.0)
         # Local air-gap ground plane (avoids Nucleus S3 timeout in add_default_ground_plane)
+        from pxr import UsdShade
+
         g_prim = stage.DefinePrim("/World/GroundPlane", "Cube")
         g_xf = UsdGeom.Xformable(g_prim)
         g_xf.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, -0.05))
         g_xf.AddScaleOp().Set(Gf.Vec3f(5.0, 5.0, 0.05))
         UsdPhysics.CollisionAPI.Apply(g_prim)
-        UsdGeom.Gprim(g_prim).CreateDisplayColorAttr([Gf.Vec3f(0.24, 0.26, 0.30)])
+        floor_mat_path = Sdf.Path("/World/Looks/mat_studio_floor")
+        floor_mat = UsdShade.Material.Define(stage, floor_mat_path)
+        floor_sh = UsdShade.Shader.Define(stage, floor_mat_path.AppendPath("PreviewSurface"))
+        floor_sh.CreateIdAttr("UsdPreviewSurface")
+        floor_sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0.13, 0.15, 0.18))
+        floor_sh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.05)
+        floor_sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.78)
+        floor_mat.CreateSurfaceOutput().ConnectToSource(floor_sh.ConnectableAPI(), "surface")
+        UsdShade.MaterialBindingAPI.Apply(g_prim).Bind(floor_mat)
+        UsdGeom.Gprim(g_prim).CreateDisplayColorAttr([Gf.Vec3f(0.13, 0.15, 0.18)])
 
         # Configure PhysX TGS solver
         ps_prim = stage.GetPrimAtPath("/physicsScene")
@@ -120,27 +131,41 @@ def main() -> int:
         physics_scene.CreateEnableCCDAttr(True)
         physics_scene.CreateTimeStepsPerSecondAttr(240)
 
-        # Lighting (DomeLight + DistantLight)
+        # Balanced 3-point studio lighting (Dome + warm Key + cool Rim)
         dome = UsdLux.DomeLight.Define(stage, Sdf.Path("/World/DomeLight"))
-        dome.CreateIntensityAttr(1000.0)
-        dome.CreateColorAttr(Gf.Vec3f(0.85, 0.90, 0.98))
-        sun = UsdLux.DistantLight.Define(stage, Sdf.Path("/World/SunLight"))
-        sun.CreateIntensityAttr(2500.0)
-        sun.CreateAngleAttr(1.0)
-        UsdGeom.XformCommonAPI(sun).SetRotate(Gf.Vec3f(45.0, -30.0, 20.0))
+        dome.CreateIntensityAttr(320.0)
+        dome.CreateColorAttr(Gf.Vec3f(0.70, 0.76, 0.88))
+        key_light = UsdLux.DistantLight.Define(stage, Sdf.Path("/World/KeyLight"))
+        key_light.CreateIntensityAttr(2600.0)
+        key_light.CreateColorAttr(Gf.Vec3f(1.0, 0.96, 0.90))
+        key_light.CreateAngleAttr(1.0)
+        UsdGeom.XformCommonAPI(key_light).SetRotate(Gf.Vec3f(48.0, -32.0, 20.0))
+        rim_light = UsdLux.DistantLight.Define(stage, Sdf.Path("/World/RimLight"))
+        rim_light.CreateIntensityAttr(900.0)
+        rim_light.CreateColorAttr(Gf.Vec3f(0.75, 0.86, 1.0))
+        rim_light.CreateAngleAttr(1.5)
+        UsdGeom.XformCommonAPI(rim_light).SetRotate(Gf.Vec3f(-35.0, 145.0, 0.0))
 
-        # Apply realistic PBR UsdPreviewSurface materials matching spec visual_material
-        pbr_presets = {
-            "al6061": ((0.72, 0.75, 0.80), 0.90, 0.28),
-            "aluminum": ((0.72, 0.75, 0.80), 0.90, 0.28),
-            "ss304": ((0.58, 0.61, 0.66), 0.95, 0.22),
-            "steel": ((0.45, 0.48, 0.52), 0.95, 0.30),
-            "cfrp": ((0.12, 0.13, 0.15), 0.20, 0.35),
-            "brass": ((0.85, 0.65, 0.22), 0.95, 0.24),
-            "dark_anodized": ((0.14, 0.17, 0.22), 0.85, 0.32),
-            "safety_orange": ((0.90, 0.33, 0.06), 0.22, 0.38),
+        # Apply calibrated per-link PBR UsdPreviewSurface materials (mesh-level binding only)
+        link_pbr = {
+            "base_link": ((0.18, 0.20, 0.24), 0.65, 0.35),
+            "shoulder_link": ((0.12, 0.14, 0.18), 0.55, 0.38),
+            "upper_arm_link": ((0.92, 0.28, 0.04), 0.15, 0.32),
+            "elbow_link": ((0.14, 0.16, 0.20), 0.60, 0.34),
+            "forearm_link": ((0.76, 0.78, 0.82), 0.65, 0.28),
+            "wrist_link": ((0.14, 0.16, 0.20), 0.55, 0.35),
+            "flange_link": ((0.85, 0.62, 0.18), 0.75, 0.26),
         }
-        from pxr import UsdShade
+        pbr_presets = {
+            "al6061": ((0.76, 0.78, 0.82), 0.65, 0.28),
+            "aluminum": ((0.76, 0.78, 0.82), 0.65, 0.28),
+            "ss304": ((0.18, 0.20, 0.24), 0.65, 0.35),
+            "steel": ((0.18, 0.20, 0.24), 0.65, 0.35),
+            "cfrp": ((0.12, 0.14, 0.18), 0.20, 0.35),
+            "brass": ((0.85, 0.62, 0.18), 0.75, 0.26),
+            "dark_anodized": ((0.12, 0.14, 0.18), 0.55, 0.38),
+            "safety_orange": ((0.92, 0.28, 0.04), 0.15, 0.32),
+        }
 
         link_mats = {
             lk["name"]: lk.get("visual_material") or lk.get("material", "al6061")
@@ -148,7 +173,7 @@ def main() -> int:
         }
         created_mats = {}
         for lk_name, mkey in link_mats.items():
-            rgb, met, rgh = pbr_presets.get(mkey, pbr_presets["al6061"])
+            rgb, met, rgh = link_pbr.get(lk_name, pbr_presets.get(mkey, pbr_presets["al6061"]))
             mpath = Sdf.Path(f"/World/Looks/mat_{lk_name}")
             mat = UsdShade.Material.Define(stage, mpath)
             shader = UsdShade.Shader.Define(stage, mpath.AppendPath("PreviewSurface"))
@@ -157,24 +182,30 @@ def main() -> int:
             shader.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(float(met))
             shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(float(rgh))
             mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
-            created_mats[lk_name] = mat
+            created_mats[lk_name] = (mat, rgb)
+
+            # Overwrite any existing imported material shader inputs and disconnect textures
+            existing_sh_path = Sdf.Path(f"{prim_path}/Materials/mat_{lk_name}/PreviewSurface")
+            existing_sh_prim = stage.GetPrimAtPath(existing_sh_path)
+            if existing_sh_prim.IsValid():
+                esh = UsdShade.Shader(existing_sh_prim)
+                for tex_in in ("ColorTexture", "NormalTexture", "diffuseColor", "normal"):
+                    inp = esh.GetInput(tex_in)
+                    if inp and inp.HasConnectedSource():
+                        inp.DisconnectSource()
+                esh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
+                esh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(float(met))
+                esh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(float(rgh))
+
         for prim in stage.Traverse():
             if not prim.GetPath().HasPrefix(Sdf.Path(prim_path)):
                 continue
-            if prim.GetName() in created_mats:
-                UsdShade.MaterialBindingAPI.Apply(prim).Bind(
-                    created_mats[prim.GetName()],
-                    bindingStrength=UsdShade.Tokens.strongerThanDescendants,
-                )
-            elif prim.IsA(UsdGeom.Mesh):
+            if prim.IsA(UsdGeom.Mesh):
                 p = prim.GetParent()
                 while p.IsValid() and p.GetPath() != Sdf.Path(prim_path):
                     if p.GetName() in created_mats:
-                        UsdShade.MaterialBindingAPI.Apply(prim).Bind(
-                            created_mats[p.GetName()],
-                            bindingStrength=UsdShade.Tokens.strongerThanDescendants,
-                        )
-                        rgb, _, _ = pbr_presets.get(link_mats[p.GetName()], pbr_presets["al6061"])
+                        mat, rgb = created_mats[p.GetName()]
+                        UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat)
                         UsdGeom.Gprim(prim).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
                         break
                     p = p.GetParent()

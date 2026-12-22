@@ -242,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
                         node.pub_col.publish(co)
                         time.sleep(0.25)
 
+                (out_dir / ".gate4_exec_active").write_text("active\n", encoding="utf-8")
+
                 for idx, tgt in enumerate(targets):
                     tgt_q = np.array(tgt, dtype=np.float64)
                     _, tf_tgt = urdf_fk(urdf_path, dict(zip(joint_names, tgt)), base_link, tip_link)
