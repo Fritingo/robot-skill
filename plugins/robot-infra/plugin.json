@@ -1,7 +1,7 @@
 {
   "name": "robot-infra",
   "displayName": "Robot-Infra (Isaac Sim 6.2 · ROS 2 · Blender · Bob CAD/Physics)",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "author": {
     "name": "Fritingo",
     "url": "https://github.com/Fritingo"

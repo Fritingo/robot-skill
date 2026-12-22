@@ -27,3 +27,9 @@ Non-negotiable invariants for Fritingo/robot-infra **v3.0.0** (`fritingo/robot-i
 ## 6. Bob CAD/Physics QA Gate (`bob v1.0.3`)
 - **Pinned Air-Gap Install**: Verify exact SHA256 before executing `bob`.
 - **CAD & Kinematics Gate**: Every `.pipe` part must pass `bob_physics_gate.py --pipe` (`watertight == true`, `warnings == []`, `components == 1`, expected `genus`, exact `bbox` contact, real `mass = rho * volume`). Every robot link must live in its local joint frame driven by parent-child `FK(q)` and pass `--check-kinematics`.
+
+## 7. Printability, Hardware-Last Co-Design, ChArUco Calibration & CAE Routing (`v3.7.0`)
+- **FDM, Cavity & Bundle Gate**: Exported STLs must pass `printable_cad_gate.py` (watertight manifold, `--bed-mm`, bed adhesion, overhang ratio, repeatable `--verify-cavity-probe-mm=x,y,z,r`, and `ManipulationAssetBundle` schema `1.0`).
+- **Hardware-Last Co-Design**: Validate BOM/bus limits (`parts_manifest.json`) via `codesign_eval_gate.py validate-manifest`, classify failures via `autopsy` (`hardware_gap`, `workspace_limit`, `camera_gap`, `skill_gap`), and gate `ADOPT` via paired CRN `compare` (McNemar exact `p < 0.05`, 0 safety vetoes, slip/wrench limits).
+- **ChArUco Workcell Calibration**: Validate `.robot_calibration.json` and sweep safety plans with `workcell_calibration_gate.py` (`validate-cal` requires `(K, D)` for every world camera; `check-sweep-safety` enforces `confirm_motion`, offline IK, tilt/clearance/vel limits, `park_on_exit`).
+- **CAE `STRICT_REAL_SOLVE` Routing**: Structural FEA/CAE verification must route to a real solver under `STRICT_REAL_SOLVE` (never fake/analytical placeholders presented as FEA results).

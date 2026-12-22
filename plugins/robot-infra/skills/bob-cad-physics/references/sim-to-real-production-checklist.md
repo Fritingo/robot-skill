@@ -30,3 +30,10 @@ Every timestep `t` must pass:
 
 ## 5. Multi-Angle Visual QA Before Handoff
 Inspect BOTH **wide 3/4 views** AND **macro close-ups** at every critical phase (approach, flush grasp, coaxial transfer, helical screwing, tightened flush). Reject any frame with floating jaws, missing fixtures, or tool-to-tool contact.
+
+## 6. Real-Hardware SysID Calibration Checklist
+- **Mass & CoM Verification**: Weigh each printed/machined link and compare against `ManipulationAssetBundle.mass_kg` (`<= 5%` delta).
+- **Actuator Bench Test**: Measure idle current, stall current, and bus voltage droop under simultaneous stall; confirm match with `parts_manifest.json` (`anti_backfeed_isolated: true`).
+- **Backlash & Compliance**: Log step-response overshoot, steady-state droop, and deadband per joint to update sim `stiffness`, `damping`, and `armature`.
+- **Latency & Sensor Calibration**: Measure end-to-end command-to-motion latency (`ms`), encoder noise floor, and camera extrinsics reprojection error.
+- **Friction & Slip Check**: Run contact/grasp pulls on real fixtures and verify base slip (`mm`) and peak wrench (`N`) stay within `codesign_eval_gate.py compare` thresholds.

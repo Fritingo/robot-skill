@@ -23,25 +23,43 @@ python3 scripts/env_preflight.py --pretty
 
 Check `issues` and `next_actions`:
 - **GPU / Vulkan**: Requires a `+gfx` MIG slice and `NVIDIA_DRIVER_CAPABILITIES=all`.
-- **B3 + NAS 7-Mount Storage (Dual-Mode Podman)**: Persistent NAS `/home/dev` (`40Gi`), shared ROX `/opt/isaac-assets` & `/opt/robot-skills` (plus optional `/opt/isaac-sim` ROX); `/home/dev/.local/share/containers` (`60Gi` `overlay`) defaults to **`robot-local-path` local NVMe PVC** (survives Pod restarts on the same GPU node; optional legacy B3 `emptyDir` via `--containers-mode emptyDir`; **never NFS**); ephemeral `emptyDir` `/home/dev/.cache` (`10Gi`, wiped on Pod restart — keep persistent Warp/cuRobo JIT caches in `/home/dev/.local/curobo_cache/{warp,curobo}`) & `/tmp` (`8Gi`); Memory `/dev/shm` (`4Gi`) & `/run/user/1000` (`1Gi`).
+- **B3 + NAS 7-Mount Storage (Dual-Mode Podman)**: Persistent NAS `~` (`40Gi`), shared ROX `/opt/isaac-assets` & `/opt/robot-skills` (plus optional `/opt/isaac-sim` ROX); `~/.local/share/containers` (`60Gi` `overlay`) defaults to **`robot-local-path` local NVMe PVC** (survives Pod restarts on the same GPU node; optional legacy B3 `emptyDir` via `--containers-mode emptyDir`; **never NFS**); ephemeral `emptyDir` `~/.cache` (`10Gi`, wiped on Pod restart — keep persistent Warp/cuRobo JIT caches in `~/.local/curobo_cache/{warp,curobo}`) & `/tmp` (`8Gi`); Memory `/dev/shm` (`4Gi`) & `/run/user/1000` (`1Gi`).
 - **ROS 2 FastDDS**: Default `rmw_fastrtps_cpp`, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`, `/etc/ros/fastdds-localhost.xml` (`127.0.0.1` UDPv4-only, no SHM). Outer-Pod-only opt-in `ROS_FASTDDS_PROFILE=shm` (`/etc/ros/fastdds-shm.xml`); outer↔inner `mig-podman` MUST keep `fastdds-localhost.xml`.
-- **Air-Gap & XFCE4 X11 Display**: Fixed `dev` (UID `1000`), `automountServiceAccountToken: false`, zero RBAC / zero DaemonSet / zero Cluster-Scoped in `charts/` & `deploy/` (`charts/robot-platform` + `charts/robot-workspace`; optional one-time `infra/local-path-gpu/` only for PVC mode), `SELKIES_ENABLE_HTTPS=false`, `SELKIES_ENABLE_INTERPOSERS=false`, auto `SELKIES_WEBRTC_PUBLIC_IP` (`status.hostIP`), dynamic `/run/user/1000/xrdp/key.pem` (`0600`), `/home/dev/.ssh/host_keys`, `robot-registries-conf`, `DOCKER_HOST=unix:///run/user/1000/podman.sock`.
+- **Air-Gap & XFCE4 X11 Display**: Fixed `dev` (UID `1000`), `automountServiceAccountToken: false`, zero RBAC / zero DaemonSet / zero Cluster-Scoped in `charts/` & `deploy/` (`charts/robot-platform` + `charts/robot-workspace`; optional one-time `infra/local-path-gpu/` only for PVC mode), `SELKIES_ENABLE_HTTPS=false`, `SELKIES_ENABLE_INTERPOSERS=false`, auto `SELKIES_WEBRTC_PUBLIC_IP` (`status.hostIP`), dynamic `/run/user/1000/xrdp/key.pem` (`0600`), `~/.ssh/host_keys`, `robot-registries-conf`, `DOCKER_HOST=unix:///run/user/1000/podman.sock`.
 - **Ports**: `8226` (`isaac_remote`), `9876` (`blender_mcp`), `8080` (`selkies`, WebRTC UDP `59001–59100`), `${SSH_PORT:-2222}`/`2223` (`ssh`/`ssh_ws`), `3389`/`3390` (`xrdp`/`rdp_ws`).
 
 See [references/robot-infra-v6-env.md](references/robot-infra-v6-env.md) for full v3.0 Pod environment variables, `fleet/` + `verify-deploy.sh`, `mig-podman`, and launcher details.
 
-## 2. Route to the Right Skill
+## 2. Smallest-Set Routing Matrix
 
-| Task Domain | Target Skill |
+Load the **minimum** set of skills needed for the task. Do not pull unrelated skills into context.
+
+### Internal `robot-infra` Skills (7)
+| Skill | Use When | Don't Use When |
+| :--- | :--- | :--- |
+| [robot-infra-orchestrator](./SKILL.md) | Pod preflight (L0), cross-skill routing, L0–L6 QA gates | Single-domain deep-dive already routed |
+| [blender-mcp-usd](../blender-mcp-usd/SKILL.md) | Blender 4.5 modeling, `COL_Collision`, USD export | Parametric CAD math or Isaac physics tuning |
+| [bob-cad-physics](../bob-cad-physics/SKILL.md) | Parametric `.pipe` CAD, watertight/genus/bbox QA, inertia, FK | Mesh sculpting or live ROS 2 ops |
+| [isaac-sim-scene-sim](../isaac-sim-scene-sim/SKILL.md) | Isaac Sim 6.2 scene, URDF/MJCF, physics, rendering | Replicator SDG, ChArUco calibration, or ROS 2 graphs |
+| [isaac-sim-autonomy-sdg](../isaac-sim-autonomy-sdg/SKILL.md) | Sensors, Replicator SDG, navigation, IK, ChArUco calibration | Basic scene/physics setup or FastDDS/MoveIt 2 |
+| [ros2-isaac-bridge-ops](../ros2-isaac-bridge-ops/SKILL.md) | ROS 2 Jazzy, FastDDS, MoveIt 2, `mig-podman`, Isaac bridge | Offline USD/Blender authoring or SDG capture |
+| [robot-infra-troubleshooting](../robot-infra-troubleshooting/SKILL.md) | MIG/Vulkan, NAS/cache, Kit hangs, Selkies/XRDP, FastDDS errors | Normal feature development with healthy preflight |
+
+### Companion Antigravity Plugins
+| Plugin | Purpose |
 | :--- | :--- |
-| Blender 4.5 modeling, `blender-mcp-launch`, `COL_Collision`, QA gate, USD export | [blender-mcp-usd](../blender-mcp-usd/SKILL.md) |
-| Parametric Bob `.pipe` CAD, watertight/genus/bbox QA gate, inertial math, FK(q) kinematics check | [bob-cad-physics](../bob-cad-physics/SKILL.md) |
-| Isaac Sim 6.2 scene, URDF/MJCF, physics, sensors, rendering | [isaac-sim-scene-sim](../isaac-sim-scene-sim/SKILL.md) |
-| Navigation, manipulation/IK, Replicator SDG, action/event data | [isaac-sim-autonomy-sdg](../isaac-sim-autonomy-sdg/SKILL.md) |
-| ROS 2 Jazzy, FastDDS (`fastdds-localhost.xml`), MoveIt 2, `mig-podman`, Isaac ROS 2 bridge | [ros2-isaac-bridge-ops](../ros2-isaac-bridge-ops/SKILL.md) |
-| MIG/Vulkan errors, B3 + NAS caches, Kit hangs, FastDDS/Selkies/XRDP/air-gap, Blender-MCP | [robot-infra-troubleshooting](../robot-infra-troubleshooting/SKILL.md) |
+| `robot-curobo` | Composable GPU motion planning (`curobo-podman-motion`; JIT caches in `~/.local/curobo_cache/{warp,curobo}`) |
+| `cad` | Mechanical CAD authoring and assembly export |
+| `robotics-planning-and-control` | Trajectory planning, controllers, kinematics, and closed-loop control |
+| `robotics-hardware-design` | Actuators, sensors, wiring, and mechanical/electrical hardware selection |
 
-For mapping upstream NVIDIA Isaac Sim 6.2 (`release/6.2` 44 skills vs `main` 42 public skills) to this plugin, see [references/isaac-sim-6.2-skill-map.md](references/isaac-sim-6.2-skill-map.md). For composable GPU motion planning, route to `curobo-podman-motion` (`robot-curobo` v1.2.0 when merged; store persistent Warp/cuRobo JIT caches in `/home/dev/.local/curobo_cache/{warp,curobo}`).
+### Routing Rules
+1. **Preflight once**: Run `env_preflight.py --pretty` before switching into Isaac, Blender, or ROS 2 skills.
+2. **Smallest set**: Pick 1 primary skill; add a 2nd only at a clear boundary (e.g., `isaac-sim-scene-sim` + `ros2-isaac-bridge-ops`).
+3. **Never mix layers blindly**: Keep CAD/Blender geometry, Isaac physics/SDG, and ROS 2 bridge checks separate via SSOT specs.
+4. **Escalate failures**: On MIG/Vulkan/FastDDS/Kit/Selkies errors, route directly to `robot-infra-troubleshooting` instead of retrying blindly.
+
+For upstream NVIDIA Isaac Sim 6.2 skill mapping, see [references/isaac-sim-6.2-skill-map.md](references/isaac-sim-6.2-skill-map.md).
 
 ## 3. Static & Runtime Verification Gate (L0–L6)
 

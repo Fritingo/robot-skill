@@ -50,6 +50,17 @@ See [navigation-and-manipulation.md](./references/navigation-and-manipulation.md
 - **Manipulation & IK**: `isaacsim.robot_motion.motion_generation` (Lula / RMPflow / Curobo) and
   articulation joint-target control.
 
+## 3.5 Single-Sheet ChArUco Workcell Calibration
+
+Follow the four-stage flow in [workcell-charuco-calibration.md](./references/workcell-charuco-calibration.md):
+**Zero-Motion `discover` → World-Only `wave-calibrate` → Safety-Gated `sweep-capture` → Offline Solve + `overlay_<cam>.png` QA**.
+
+```bash
+python3 scripts/workcell_calibration_gate.py check-sweep-safety ~/isaac_outputs/calibration/sweep_plan.json
+python3 scripts/workcell_calibration_gate.py validate-cal ~/isaac_outputs/calibration/.robot_calibration.json \
+  --report-md ~/isaac_outputs/calibration/report.md
+```
+
 ## 4. QA Gate
 
 ```bash

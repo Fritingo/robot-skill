@@ -43,7 +43,7 @@ python3 scripts/run_one_shot_pipeline.py \
 | **Gate 3 — Isaac Sim 6.2 PhysX** | `/opt/isaac-sim/python.sh scripts/gate3_isaac_physics.py` | `TGS` (`dt=1/240s`, CCD, `pos_iter=24`), 5s gravity-hold droop `< 0.5 deg`, jitter `< 0.05 deg`, block contact penetration `< 3 mm`, RTX screenshot |
 | **Gate 4 — ROS 2 Closed-Loop** | `scripts/gate4_isaac_ros2_sim.py` + `scripts/gate4_ros2_moveit.py` | FastDDS `127.0.0.1` UDPv4-only, 4/4 targets converged (`< 0.05 rad`), Joint RMSE `< 0.08 rad`, effort saturation `< 0.95`, MP4 + GIF capture |
 
-## 3. Standalone CAD & Kinematics Gate (`bob_physics_gate.py`)
+## 3. Standalone CAD, Printability & Co-Design Gates
 
 ```bash
 python3 scripts/bob_physics_gate.py \
@@ -52,6 +52,17 @@ python3 scripts/bob_physics_gate.py \
   --inertials-out /tmp/bolt_nut_inertials.json
 python3 scripts/bob_physics_gate.py --check-kinematics trajectory_check.json
 python3 scripts/bob_physics_gate.py --check-sim2real sim2real_physics_spec.json
+
+# FDM printability, watertight manifold, cavity probe & ManipulationAssetBundle v1.0
+python3 scripts/printable_cad_gate.py part.stl --bed-mm 220,220,220 --strict-codesign \
+  --verify-cavity-probe-mm=0,-10,5,2.5 --emit-bundle bundle.json --asset-name wrist_bracket --mass-kg 0.12
+python3 scripts/printable_cad_gate.py --validate-bundle bundle.json
+
+# Hardware co-design Gate 0 manifest, eval report, autopsy & paired CRN compare
+python3 scripts/codesign_eval_gate.py validate-manifest parts_manifest.json
+python3 scripts/codesign_eval_gate.py validate report.json
+python3 scripts/codesign_eval_gate.py autopsy report.json --max-wrench-n 15 --max-base-slip-mm 1.0
+python3 scripts/codesign_eval_gate.py compare --baseline a.json --candidate b.json --max-wrench-n 15 --max-base-slip-mm 1.0
 ```
 
 ## 4. Production Anti-Patterns (Learned From Iterations 1-2)
@@ -66,7 +77,8 @@ python3 scripts/bob_physics_gate.py --check-sim2real sim2real_physics_spec.json
 
 ## 5. References
 
-- [references/sim-to-real-production-checklist.md](references/sim-to-real-production-checklist.md) — Production Sim-to-Real & Hardware SysID checklist.
+- [references/hardware-codesign-and-cae.md](references/hardware-codesign-and-cae.md) — Hardware-Last escalation, Fail-Early cost ladder, printer-agnostic CAD rules, and FEA/CAE routing.
+- [references/sim-to-real-production-checklist.md](references/sim-to-real-production-checklist.md) — Production Sim-to-Real & Real-Hardware SysID checklist.
 - [references/bob-physics-pipeline.md](references/bob-physics-pipeline.md) — `.pipe` primitives, inertial math, and troubleshooting.
 - [examples/bob_arm6_spec.yaml](examples/bob_arm6_spec.yaml) — Reference 6-DOF arm spec with DH table & 12 FK configs.
 - `scripts/sim2real_hooks.py` — Reusable latency buffer, encoder noise, camera calibration, and DR hooks.
