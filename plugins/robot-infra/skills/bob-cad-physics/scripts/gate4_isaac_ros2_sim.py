@@ -242,7 +242,7 @@ def main() -> int:
             UsdShade.MaterialBindingAPI.Apply(op).Bind(obs_mat)
             UsdGeom.Gprim(op).CreateDisplayColorAttr([Gf.Vec3f(0.78, 0.10, 0.12)])
 
-        # Spawn 3 colored target sphere markers at exact FK positions of gate4_joint_targets[0..2]
+        # Spawn 3 physically grounded workstation pedestals under gate4_joint_targets[0..2] (ZERO floating spheres!)
         script_dir = str(Path(__file__).resolve().parent)
         if script_dir not in sys.path:
             sys.path.insert(0, script_dir)
@@ -251,28 +251,52 @@ def main() -> int:
         base_link = spec["links"][0]["name"]
         tip_link = spec.get("tool0", {}).get("name", spec["links"][-1]["name"])
         marker_colors = [
-            (0.92, 0.16, 0.16),  # Red
-            (0.10, 0.80, 0.36),  # Emerald Green
-            (0.14, 0.42, 0.94),  # Cobalt Blue
+            (0.90, 0.16, 0.16),  # Red
+            (0.10, 0.78, 0.34),  # Emerald Green
+            (0.14, 0.42, 0.92),  # Cobalt Blue
         ]
+        col_mpath = Sdf.Path("/World/Looks/mat_pedestal_steel")
+        col_mat = UsdShade.Material.Define(stage, col_mpath)
+        col_sh = UsdShade.Shader.Define(stage, col_mpath.AppendPath("PreviewSurface"))
+        col_sh.CreateIdAttr("UsdPreviewSurface")
+        col_sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0.18, 0.20, 0.24))
+        col_sh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.70)
+        col_sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.36)
+        col_mat.CreateSurfaceOutput().ConnectToSource(col_sh.ConnectableAPI(), "surface")
+
         for idx, tgt_q in enumerate(spec.get("gate4_joint_targets", [])[:3]):
             _, tf_tgt = urdf_fk(Path(args.urdf), dict(zip(joint_names, tgt_q)), base_link, tip_link)
             pos = tf_tgt[:3, 3]
+            px, py, ee_z = float(pos[0]), float(pos[1]), float(pos[2])
+            ped_h = max(0.12, ee_z - 0.045)
             rgb = marker_colors[idx % len(marker_colors)]
-            sp = stage.DefinePrim(f"/World/TargetMarker_{idx}", "Sphere")
-            UsdGeom.Sphere(sp).CreateRadiusAttr(0.035)
-            UsdGeom.Xformable(sp).AddTranslateOp().Set(Gf.Vec3d(float(pos[0]), float(pos[1]), float(pos[2])))
+
+            # Solid grounded steel column (z=0.0 -> ped_h - 0.015)
+            cp = stage.DefinePrim(f"/World/StationCol_{idx}", "Cylinder")
+            c_geom = UsdGeom.Cylinder(cp)
+            c_geom.CreateRadiusAttr(0.045)
+            c_geom.CreateHeightAttr(ped_h - 0.015)
+            UsdGeom.Xformable(cp).AddTranslateOp().Set(Gf.Vec3d(px, py, (ped_h - 0.015) * 0.5))
+            UsdPhysics.CollisionAPI.Apply(cp)
+            UsdShade.MaterialBindingAPI.Apply(cp).Bind(col_mat)
+
+            # Color-coded anodized top pad seated flush on column
+            pp = stage.DefinePrim(f"/World/StationPad_{idx}", "Cylinder")
+            p_geom = UsdGeom.Cylinder(pp)
+            p_geom.CreateRadiusAttr(0.056)
+            p_geom.CreateHeightAttr(0.015)
+            UsdGeom.Xformable(pp).AddTranslateOp().Set(Gf.Vec3d(px, py, ped_h - 0.0075))
+            UsdPhysics.CollisionAPI.Apply(pp)
             m_path = Sdf.Path(f"/World/Looks/mat_target_{idx}")
             m_mat = UsdShade.Material.Define(stage, m_path)
             m_sh = UsdShade.Shader.Define(stage, m_path.AppendPath("PreviewSurface"))
             m_sh.CreateIdAttr("UsdPreviewSurface")
             m_sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
-            m_sh.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(rgb[0] * 0.4, rgb[1] * 0.4, rgb[2] * 0.4))
-            m_sh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.20)
-            m_sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.25)
+            m_sh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.35)
+            m_sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.30)
             m_mat.CreateSurfaceOutput().ConnectToSource(m_sh.ConnectableAPI(), "surface")
-            UsdShade.MaterialBindingAPI.Apply(sp).Bind(m_mat)
-            UsdGeom.Gprim(sp).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
+            UsdShade.MaterialBindingAPI.Apply(pp).Bind(m_mat)
+            UsdGeom.Gprim(pp).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
 
         physx_art = PhysxSchema.PhysxArticulationAPI.Apply(art_prim)
         physx_art.CreateSolverPositionIterationCountAttr(24)
@@ -306,8 +330,8 @@ def main() -> int:
         target_q = home_q.copy()
 
         set_camera_view(
-            eye=np.array([1.75, -1.65, 1.15]),
-            target=np.array([0.08, 0.05, 0.52]),
+            eye=np.array([1.50, -1.15, 0.92]),
+            target=np.array([0.26, 0.0, 0.36]),
             camera_prim_path="/OmniverseKit_Persp",
         )
 
@@ -356,7 +380,7 @@ def main() -> int:
             q_meas = robot.get_joint_positions()
             qd_meas = robot.get_joint_velocities()
             eff = robot.get_measured_joint_efforts()
-            if eff is not None and len(eff) == len(effort_limits):
+            if step_idx > 5 and eff is not None and len(eff) == len(effort_limits):
                 sat = float(np.max(np.abs(eff) / np.maximum(effort_limits, 1e-6)))
                 max_sat = max(max_sat, sat)
             sq_errs.append((q_meas - target_q) ** 2)

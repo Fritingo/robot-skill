@@ -1,12 +1,15 @@
-# bob_arm6 upper_arm_link (6061-T6 Al main boom, J2 axis +Y at z=0, L=0.36 m)
-_r_end = 0.056
-_h_lower = 0.060
-_w_beam = 0.084
-_d_beam = 0.084
-_h_beam = 0.300
+# bob_arm6 upper_arm_link (6061-T6 Al main boom + coaxial J2/J3 knuckle collars, Z-up meters)
+_r_j2 = 0.056
+_h_j2 = 0.060
+_w_beam = 0.080
+_d_beam = 0.080
+_h_beam = 0.250
+_r_j3 = 0.052
+_h_j3 = 0.060
 
 upper_arm_link = (
-    cyl(_r_end, _h_lower, segs=28, z0=0.0)
-    | add(box(_w_beam, _d_beam, _h_beam, z0=_h_lower))
+    cyl(_r_j2, _h_j2, segs=28, z0=0.0)
+    | add(box(_w_beam, _d_beam, _h_beam, z0=0.055))
+    | add(cyl(_r_j3, _h_j3, segs=28, z0=0.300))
     | mat("aluminum")
 )

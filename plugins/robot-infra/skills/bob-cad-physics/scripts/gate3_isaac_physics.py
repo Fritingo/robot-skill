@@ -275,8 +275,8 @@ def main() -> int:
         robot.apply_action(ArticulationAction(joint_positions=hold_q))
 
         set_camera_view(
-            eye=np.array([1.75, -1.65, 1.15]),
-            target=np.array([0.08, 0.05, 0.52]),
+            eye=np.array([1.50, -1.15, 0.92]),
+            target=np.array([0.26, 0.0, 0.36]),
             camera_prim_path="/OmniverseKit_Persp",
         )
 

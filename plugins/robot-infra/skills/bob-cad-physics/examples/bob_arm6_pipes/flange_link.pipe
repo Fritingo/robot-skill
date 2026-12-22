@@ -1,11 +1,8 @@
-# bob_arm6 flange_link (ISO 9409-1-50-4-M6 brass/steel tool flange, J6 axis +Z at z=0)
-_r_neck = 0.032
-_h_neck = 0.032
-_r_flange = 0.036
-_h_flange = 0.018
-
+# bob_arm6 flange_link (ISO flange + parallel gripper palm + twin fingers, Z-up meters)
 flange_link = (
-    cyl(_r_neck, _h_neck, segs=28, z0=0.0)
-    | add(cyl(_r_flange, _h_flange, segs=28, z0=_h_neck))
+    cyl(0.036, 0.018, segs=28, z0=0.0)
+    | add(box(0.072, 0.036, 0.016, z0=0.018))
+    | add(box(0.012, 0.024, 0.036, z0=0.034) | move(x=-0.028))
+    | add(box(0.012, 0.024, 0.036, z0=0.034) | move(x=0.028))
     | mat("brass")
 )

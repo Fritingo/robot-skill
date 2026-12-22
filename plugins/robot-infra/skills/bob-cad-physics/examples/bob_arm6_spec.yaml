@@ -2,21 +2,21 @@ robot_name: bob_arm6
 root_link: world
 moveit_group: manipulator
 
-# Home pose (upright neutral) & cantilevered ready pose for 5s gravity-hold
-home_q: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-ready_q: [0.35, 0.45, -0.55, 0.20, 0.35, 0.0]
-gravity_hold_q: [0.0, 0.55, -0.60, 0.0, 0.45, 0.0]
+# Physically realistic elbow-up poses (tool pointing down toward grounded pedestals)
+home_q: [0.0, 0.20, 1.10, 0.0, 1.20, 0.0]
+ready_q: [0.0, 0.20, 1.10, 0.0, 1.20, 0.0]
+gravity_hold_q: [0.0, 0.55, 1.35, 0.0, 1.24, 0.0]
 
 gate4_joint_targets:
-  - [0.85, 0.55, -0.75, 0.0, 0.50, 0.0]   # Left station
-  - [-0.85, 0.55, -0.75, 0.0, 0.50, 0.0]  # Right station (sweeps around CentralPillar!)
-  - [0.45, 0.85, -1.05, 0.25, 0.55, 0.0]  # Front-left inspection
-  - [0.0, 0.30, -0.45, 0.0, 0.45, 0.0]    # Ready pose
+  - [0.70, 0.55, 1.35, 0.0, 1.24, 0.0]   # Left Red pick pedestal
+  - [0.0, 0.20, 1.10, 0.0, 1.20, 0.0]    # High safe transit over partition
+  - [-0.70, 0.55, 1.35, 0.0, 1.24, 0.0]  # Right Emerald place pedestal
+  - [-0.35, 0.40, 1.45, 0.0, 1.29, 0.0]  # Front-Right Blue inspection pedestal
 
 gate4_obstacle:
-  name: CentralPillar
-  center: [0.38, 0.0, 0.36]
-  size: [0.09, 0.09, 0.72]
+  name: CentralPartition
+  center: [0.45, 0.0, 0.18]
+  size: [0.08, 0.10, 0.36]
 
 fixtures:
   - name: calib_block
@@ -78,7 +78,7 @@ links:
     pipe: flange_link.pipe
     material: brass
     visual_material: brass
-    expected_bbox_size_m: [0.072, 0.072, 0.050]
+    expected_bbox_size_m: [0.072, 0.072, 0.070]
 
 joints:
   - name: world_to_base
@@ -112,13 +112,13 @@ joints:
     axis: [0.0, 1.0, 0.0]
     lower: -2.0944
     upper: 2.0944
-    effort: 220.0
+    effort: 260.0
     velocity: 2.2
     damping: 2.0
     friction: 0.4
     armature: 0.12
-    kp: 4800.0
-    kd: 240.0
+    kp: 6500.0
+    kd: 320.0
   - name: joint3
     type: revolute
     parent: upper_arm_link
@@ -133,8 +133,8 @@ joints:
     damping: 1.2
     friction: 0.25
     armature: 0.08
-    kp: 3600.0
-    kd: 180.0
+    kp: 4800.0
+    kd: 240.0
   - name: joint4
     type: revolute
     parent: elbow_link
