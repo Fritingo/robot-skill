@@ -66,6 +66,7 @@ python3 ./scripts/isaac_remote_client.py console-log --lines 50
   `SimulationApp` launches.
 - After a crashed snippet the server can wedge; restart Isaac Sim.
 - Finish with a standalone script run via `launch-isaac-sim --python` for handoff.
+- For production sim-to-real fidelity (TGS PhysX `dt <= 1/240s`, actuated fingers, inter-arm clearance, domain randomization), verify against [sim-to-real-production-checklist.md](../bob-cad-physics/references/sim-to-real-production-checklist.md) and `bob_physics_gate.py --check-sim2real`.
 
 ## 4. QA Gate & Handoff
 

@@ -765,7 +765,7 @@ class V330InfraV3Alignment(unittest.TestCase):
     def test_plugin_version_is_330(self) -> None:
         with open(os.path.join(PLUGIN, "plugin.json"), encoding="utf-8") as fh:
             manifest = json.load(fh)
-        self.assertEqual(manifest["version"], "3.4.0")
+        self.assertEqual(manifest["version"], "3.5.0")
 
     def test_preflight_v3_b3_nas_xrdp_ssh_and_fastdds_shm(self) -> None:
         with tempfile.TemporaryDirectory() as d:

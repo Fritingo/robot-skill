@@ -41,6 +41,7 @@ Run the automated gate:
 python3 scripts/bob_physics_gate.py \
   --pipe examples/bolt_nut_pair.pipe \
   --material brass \
+  --require-parts bolt,nut \
   --expect-genus nut=1 \
   --contact nut:bolt:0.001 \
   --inertials-out /tmp/bolt_nut_inertials.json
@@ -53,18 +54,25 @@ Use `--dry-run` to validate CLI arguments and print the planned `bob eval --json
 Never animate robot links with independent global coordinates that drift from parent joints:
 
 - Define every robot link in its **local joint frame**, driven strictly by parent-child forward kinematics `FK(q)`.
+- Model parallel grippers as a **wrist body + 2 independently actuated prismatic fingers** (never fused static U-blocks), with inner contact faces at `y = 0.0` so `±(gap/2)` closes flush on workpiece flats.
 - Verify every timestep `t` in your trajectory JSON with `--check-kinematics`:
   - Link detachment `< 1e-4 m` (`0.000m` gap)
   - Nut-to-socket seating `< 1e-3 m` while grasped
+  - Actuated clamp: `clamp_jaw_gap_error_m <= 5e-4`, `clamp_center_error_m <= 1e-3`, `clamp_axis_alignment_deg <= 1.0°`
+  - Inter-arm tool clearance `>= 3e-3 m` (`3 mm`)
+  - Fixture grounding `workpiece_support_gap_m <= 5e-4`
+  - Servo limits: `max_joint_vel_rad_s <= 3.14`, `max_joint_acc_rad_s2 <= 12.0`
   - Helical pitch law `|(z - z0) + pitch * (theta / 2pi)| < 1e-3 m`
-  - Coaxial error `< 1e-3 m`
-  - Ground clearance `min_z >= 0.0`
+  - Coaxial error `< 1e-3 m` & ground clearance `min_z >= 0.0`
+- Verify production PhysX/actuator/DR config with `--check-sim2real`:
 
 ```bash
 python3 scripts/bob_physics_gate.py --check-kinematics trajectory_check.json
+python3 scripts/bob_physics_gate.py --check-sim2real sim2real_physics_spec.json
 ```
 
 ## 4. Pipeline & References
 
+- See [references/sim-to-real-production-checklist.md](references/sim-to-real-production-checklist.md) for the mandatory production sim-to-real 1-shot checklist (`--require-parts`, actuated fingers, TGS PhysX, multi-angle QA).
 - See [references/bob-physics-pipeline.md](references/bob-physics-pipeline.md) for `.pipe` primitives (`thread`, `bevel`, `cut`, `add`, `revolve`, `tube`), JSON schema, inertial math, GLB/STL -> Blender/USD/URDF -> Isaac Sim PhysX workflow, and common pitfalls.
 - See [examples/bolt_nut_pair.pipe](examples/bolt_nut_pair.pipe) for a verified parametric M24 bolt + brass hex nut (`genus=1`).
