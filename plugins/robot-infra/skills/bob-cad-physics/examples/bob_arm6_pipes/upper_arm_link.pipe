@@ -1,0 +1,12 @@
+# bob_arm6 upper_arm_link (6061-T6 Al main boom, J2 axis +Y at z=0, L=0.36 m)
+_r_end = 0.056
+_h_lower = 0.060
+_w_beam = 0.084
+_d_beam = 0.084
+_h_beam = 0.300
+
+upper_arm_link = (
+    cyl(_r_end, _h_lower, segs=28, z0=0.0)
+    | add(box(_w_beam, _d_beam, _h_beam, z0=_h_lower))
+    | mat("aluminum")
+)

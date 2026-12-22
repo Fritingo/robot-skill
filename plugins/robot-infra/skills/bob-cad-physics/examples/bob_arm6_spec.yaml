@@ -1,0 +1,207 @@
+robot_name: bob_arm6
+root_link: world
+moveit_group: manipulator
+
+# Home pose (upright neutral) & cantilevered ready pose for 5s gravity-hold
+home_q: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+ready_q: [0.35, 0.45, -0.55, 0.20, 0.35, 0.0]
+gravity_hold_q: [0.0, 0.55, -0.60, 0.0, 0.45, 0.0]
+
+gate4_joint_targets:
+  - [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  - [0.45, 0.40, -0.50, 0.20, 0.30, 0.15]
+  - [-0.50, 0.55, -0.65, -0.25, 0.40, -0.20]
+  - [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+links:
+  - name: base_link
+    pipe: base_link.pipe
+    material: ss304
+    visual_material: ss304
+    expected_bbox_size_m: [0.230, 0.230, 0.140]
+  - name: shoulder_link
+    pipe: shoulder_link.pipe
+    material: al6061
+    visual_material: dark_anodized
+    expected_bbox_size_m: [0.144, 0.144, 0.160]
+    concentrated_masses:
+      - name: j1_harmonic_motor
+        mass_kg: 1.8
+        com_m: [0.0, 0.0, 0.06]
+        shape: cylinder
+        dims: [0.045, 0.07]
+  - name: upper_arm_link
+    pipe: upper_arm_link.pipe
+    material: al6061
+    visual_material: safety_orange
+    expected_bbox_size_m: [0.112, 0.112, 0.360]
+    concentrated_masses:
+      - name: j2_harmonic_motor
+        mass_kg: 1.6
+        com_m: [0.0, 0.0, 0.04]
+        shape: cylinder
+        dims: [0.042, 0.065]
+  - name: elbow_link
+    pipe: elbow_link.pipe
+    material: ss304
+    visual_material: ss304
+    expected_bbox_size_m: [0.104, 0.104, 0.100]
+  - name: forearm_link
+    pipe: forearm_link.pipe
+    material: cfrp
+    visual_material: al6061
+    expected_bbox_size_m: [0.092, 0.092, 0.300]
+    concentrated_masses:
+      - name: j4_motor
+        mass_kg: 0.75
+        com_m: [0.0, 0.0, 0.05]
+        shape: cylinder
+        dims: [0.030, 0.055]
+  - name: wrist_link
+    pipe: wrist_link.pipe
+    material: al6061
+    visual_material: dark_anodized
+    expected_bbox_size_m: [0.076, 0.076, 0.090]
+  - name: flange_link
+    pipe: flange_link.pipe
+    material: brass
+    visual_material: brass
+    expected_bbox_size_m: [0.072, 0.072, 0.050]
+
+joints:
+  - name: world_to_base
+    type: fixed
+    parent: world
+    child: base_link
+    origin_xyz: [0.0, 0.0, 0.0]
+    origin_rpy: [0.0, 0.0, 0.0]
+  - name: joint1
+    type: revolute
+    parent: base_link
+    child: shoulder_link
+    origin_xyz: [0.0, 0.0, 0.14]
+    origin_rpy: [0.0, 0.0, 0.0]
+    axis: [0.0, 0.0, 1.0]
+    lower: -3.14159
+    upper: 3.14159
+    effort: 180.0
+    velocity: 2.5
+    damping: 1.5
+    friction: 0.3
+    kp: 4500.0
+    kd: 180.0
+  - name: joint2
+    type: revolute
+    parent: shoulder_link
+    child: upper_arm_link
+    origin_xyz: [0.0, 0.0, 0.16]
+    origin_rpy: [0.0, 0.0, 0.0]
+    axis: [0.0, 1.0, 0.0]
+    lower: -2.0944
+    upper: 2.0944
+    effort: 220.0
+    velocity: 2.2
+    damping: 2.0
+    friction: 0.4
+    kp: 8000.0
+    kd: 320.0
+  - name: joint3
+    type: revolute
+    parent: upper_arm_link
+    child: elbow_link
+    origin_xyz: [0.0, 0.0, 0.36]
+    origin_rpy: [0.0, 0.0, 0.0]
+    axis: [0.0, 1.0, 0.0]
+    lower: -2.3562
+    upper: 2.3562
+    effort: 150.0
+    velocity: 2.5
+    damping: 1.2
+    friction: 0.25
+    kp: 6000.0
+    kd: 240.0
+  - name: joint4
+    type: revolute
+    parent: elbow_link
+    child: forearm_link
+    origin_xyz: [0.0, 0.0, 0.10]
+    origin_rpy: [0.0, 0.0, 0.0]
+    axis: [0.0, 0.0, 1.0]
+    lower: -3.14159
+    upper: 3.14159
+    effort: 80.0
+    velocity: 3.0
+    damping: 0.8
+    friction: 0.15
+    kp: 2500.0
+    kd: 100.0
+  - name: joint5
+    type: revolute
+    parent: forearm_link
+    child: wrist_link
+    origin_xyz: [0.0, 0.0, 0.30]
+    origin_rpy: [0.0, 0.0, 0.0]
+    axis: [0.0, 1.0, 0.0]
+    lower: -2.0944
+    upper: 2.0944
+    effort: 60.0
+    velocity: 3.0
+    damping: 0.6
+    friction: 0.12
+    kp: 1800.0
+    kd: 75.0
+  - name: joint6
+    type: revolute
+    parent: wrist_link
+    child: flange_link
+    origin_xyz: [0.0, 0.0, 0.09]
+    origin_rpy: [0.0, 0.0, 0.0]
+    axis: [0.0, 0.0, 1.0]
+    lower: -3.14159
+    upper: 3.14159
+    effort: 40.0
+    velocity: 3.14
+    damping: 0.4
+    friction: 0.08
+    kp: 1200.0
+    kd: 50.0
+
+tool0:
+  name: tool0
+  joint_name: tool0_joint
+  parent: flange_link
+  origin_xyz: [0.0, 0.0, 0.05]
+  origin_rpy: [0.0, 0.0, 0.0]
+
+# Home-pose 3D capsule self-collision pairs (non-adjacent links checked automatically)
+self_collision_capsules:
+  - { link: base_link,      p0: [0.0, 0.0, 0.02], p1: [0.0, 0.0, 0.12], radius: 0.085 }
+  - { link: shoulder_link,  p0: [0.0, 0.0, 0.02], p1: [0.0, 0.0, 0.14], radius: 0.060 }
+  - { link: upper_arm_link, p0: [0.0, 0.0, 0.04], p1: [0.0, 0.0, 0.34], radius: 0.050 }
+  - { link: elbow_link,     p0: [0.0, 0.0, 0.02], p1: [0.0, 0.0, 0.08], radius: 0.045 }
+  - { link: forearm_link,   p0: [0.0, 0.0, 0.03], p1: [0.0, 0.0, 0.28], radius: 0.038 }
+  - { link: wrist_link,     p0: [0.0, 0.0, 0.02], p1: [0.0, 0.0, 0.07], radius: 0.034 }
+  - { link: flange_link,    p0: [0.0, 0.0, 0.01], p1: [0.0, 0.0, 0.04], radius: 0.032 }
+
+# Standard DH parameters matching the exact URDF kinematic chain (base_link -> tool0)
+dh_params:
+  - { a: 0.00, alpha: -1.5707963267948966, d: 0.30, theta0: 0.0 }
+  - { a: 0.36, alpha:  0.0,                d: 0.00, theta0: -1.5707963267948966 }
+  - { a: 0.00, alpha:  1.5707963267948966, d: 0.00, theta0:  1.5707963267948966 }
+  - { a: 0.00, alpha: -1.5707963267948966, d: 0.40, theta0: 0.0 }
+  - { a: 0.00, alpha:  1.5707963267948966, d: 0.00, theta0: 0.0 }
+  - { a: 0.00, alpha:  0.0,                d: 0.14, theta0: 0.0 }
+
+fk_test_configs:
+  - [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  - [0.5, 0.3, -0.4, 0.2, 0.6, -0.5]
+  - [-0.8, 0.7, -0.9, -0.4, 0.5, 1.1]
+  - [1.2, -0.5, 0.6, 0.9, -0.7, 0.3]
+  - [-1.5, 0.4, 0.8, -1.1, 0.9, -1.2]
+  - [0.25, 0.55, -0.60, 0.0, 0.45, 0.0]
+  - [-0.35, -0.45, 0.55, 0.75, -0.35, 0.85]
+  - [2.0, 0.9, -1.2, 1.5, 0.8, -2.0]
+  - [-2.1, -0.8, 1.1, -1.4, -0.9, 1.8]
+  - [0.0, 1.0, -1.0, 0.0, 1.0, 0.0]
+  - [0.7, -0.2, -0.5, 2.2, 0.3, -0.9]
+  - [-0.6, 0.8, -0.3, -0.8, -1.1, 0.4]

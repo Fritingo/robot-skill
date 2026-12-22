@@ -1,0 +1,12 @@
+# bob_arm6 forearm_link (CFRP tube + collars, J4 axis +Z at z=0, L=0.30 m)
+_r_collar = 0.046
+_h_collar = 0.040
+_r_tube = 0.036
+_h_tube = 0.220
+
+forearm_link = (
+    cyl(_r_collar, _h_collar, segs=28, z0=0.0)
+    | add(cyl(_r_tube, _h_tube, segs=28, z0=_h_collar))
+    | add(cyl(_r_collar, _h_collar, segs=28, z0=_h_collar + _h_tube))
+    | mat("aluminum")
+)

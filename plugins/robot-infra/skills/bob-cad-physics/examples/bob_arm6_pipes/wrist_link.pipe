@@ -1,0 +1,5 @@
+# bob_arm6 wrist_link (dark anodized wrist pitch housing, J5 axis +Y at z=0, h=0.09 m)
+_r_wrist = 0.038
+_h_wrist = 0.090
+
+wrist_link = cyl(_r_wrist, _h_wrist, segs=28, z0=0.0) | mat("aluminum")

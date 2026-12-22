@@ -1,0 +1,11 @@
+# bob_arm6 shoulder_link (6061-T6 Al turret, J1 axis +Z at z=0)
+_r_base = 0.072
+_h_base = 0.080
+_r_top = 0.062
+_h_top = 0.080
+
+shoulder_link = (
+    cyl(_r_base, _h_base, segs=32, z0=0.0)
+    | add(cyl(_r_top, _h_top, segs=32, z0=_h_base))
+    | mat("aluminum")
+)

@@ -23,9 +23,13 @@ import sys
 from pathlib import Path
 
 MATERIAL_DENSITY: dict[str, float] = {
-    "steel": 7850.0,
-    "brass": 8500.0,
+    "al6061": 2700.0,
     "aluminum": 2700.0,
+    "ss304": 7930.0,
+    "steel": 7850.0,
+    "cfrp": 1600.0,
+    "brass": 8500.0,
+    "titanium": 4430.0,
     "abs": 1040.0,
 }
 
@@ -142,6 +146,53 @@ def validate_bob_eval(
     return errors
 
 
+def _dot(a: list[float], b: list[float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _sub(a: list[float], b: list[float]) -> list[float]:
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+
+
+def _segment_distance(p0: list[float], p1: list[float], q0: list[float], q1: list[float]) -> float:
+    """Exact minimum 3D Euclidean distance between segments [p0, p1] and [q0, q1]."""
+    d1 = _sub(p1, p0)
+    d2 = _sub(q1, q0)
+    r = _sub(p0, q0)
+    a = _dot(d1, d1)
+    e = _dot(d2, d2)
+    f = _dot(d2, r)
+    eps = 1e-12
+    if a <= eps and e <= eps:
+        return math.sqrt(_dot(r, r))
+    if a <= eps:
+        s = 0.0
+        t = max(0.0, min(1.0, f / e))
+    else:
+        c = _dot(d1, r)
+        if e <= eps:
+            t = 0.0
+            s = max(0.0, min(1.0, -c / a))
+        else:
+            b = _dot(d1, d2)
+            denom = a * e - b * b
+            s = max(0.0, min(1.0, (b * f - c * e) / denom)) if denom > eps else 0.0
+            t = (b * s + f) / e
+            if t < 0.0:
+                t = 0.0
+                s = max(0.0, min(1.0, -c / a))
+            elif t > 1.0:
+                t = 1.0
+                s = max(0.0, min(1.0, (b - c) / a))
+    cp = [p0[i] + d1[i] * s - (q0[i] + d2[i] * t) for i in range(3)]
+    return math.sqrt(_dot(cp, cp))
+
+
+def _capsule_clearance(c1: dict, c2: dict) -> float:
+    dist = _segment_distance(c1["p0"], c1["p1"], c2["p0"], c2["p1"])
+    return dist - float(c1.get("radius", 0.0)) - float(c2.get("radius", 0.0))
+
+
 def validate_kinematics(data: dict) -> list[str]:
     errors: list[str] = []
     steps = data.get("timesteps")
@@ -178,6 +229,15 @@ def validate_kinematics(data: dict) -> list[str]:
             errors.append(
                 f"t={t}: inter-arm clearance {float(step['inter_arm_clearance_m']):.6f} m < {INTER_ARM_CLEARANCE_MIN} m"
             )
+        if "left_capsules" in step and "right_capsules" in step:
+            for lc in step["left_capsules"]:
+                for rc in step["right_capsules"]:
+                    clr = _capsule_clearance(lc, rc)
+                    if clr < INTER_ARM_CLEARANCE_MIN:
+                        errors.append(
+                            f"t={t}: 3D capsule collision {lc.get('name','L')} <-> {rc.get('name','R')} "
+                            f"clearance={clr:.6f} m < {INTER_ARM_CLEARANCE_MIN} m"
+                        )
         if (
             "workpiece_support_gap_m" in step
             and float(step["workpiece_support_gap_m"]) > WORKPIECE_SUPPORT_GAP_TOL

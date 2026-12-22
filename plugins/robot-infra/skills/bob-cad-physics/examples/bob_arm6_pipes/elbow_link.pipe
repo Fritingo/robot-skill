@@ -1,0 +1,5 @@
+# bob_arm6 elbow_link (304 SS harmonic housing, J3 axis +Y at z=0, h=0.10 m)
+_r_housing = 0.052
+_h_housing = 0.100
+
+elbow_link = cyl(_r_housing, _h_housing, segs=28, z0=0.0) | mat("steel")

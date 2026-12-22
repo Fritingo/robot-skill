@@ -1,0 +1,11 @@
+# bob_arm6 base_link (304 Stainless Steel pedestal, Z-up meters)
+_flange_r = 0.115
+_flange_h = 0.025
+_body_r = 0.090
+_body_h = 0.115
+
+base_link = (
+    cyl(_flange_r, _flange_h, segs=36, z0=0.0)
+    | add(cyl(_body_r, _body_h, segs=36, z0=_flange_h))
+    | mat("steel")
+)

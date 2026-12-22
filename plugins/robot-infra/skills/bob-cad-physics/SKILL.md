@@ -7,13 +7,11 @@ description: >-
   SHA256 installation.
 ---
 
-# Bob CAD-to-Physics Skill (`bob v1.0.3`)
+# Bob CAD-to-Physics Skill (`bob v1.0.3` / One-Shot Pipeline v3.6.0)
 
-Use this skill when building parametric mechanical parts (bolts, nuts, brackets, gears, housings, tools) with **Bob** (`.pipe`) for robotics simulation in Blender 4.5, URDF, and Isaac Sim 6.2 (PhysX).
+Build production-grade, minimal Sim-to-Real Gap robotics models from scratch using **Bob (`.pipe`) -> Blender 4.5 -> REP-103 URDF/SRDF -> Isaac Sim 6.2 PhysX TGS -> ROS 2 Jazzy**, verified end-to-end by 4 deterministic gates.
 
 ## 1. Air-Gap Pinned Installation
-
-Install the prebuilt Linux binary with exact SHA256 verification (never run unverified `curl | sh`):
 
 ```bash
 mkdir -p ~/.local/bin
@@ -21,58 +19,54 @@ curl -fsSL -o ~/.local/bin/bob \
   https://github.com/Bndrwe/bob/releases/download/v1.0.3/bob-linux-x86_64
 echo "ebcb7e79f46af209b80297e2a1a88e5ee8f0501f206c194c0f1b3a894f70bc2a  $HOME/.local/bin/bob" | sha256sum -c -
 chmod 0755 ~/.local/bin/bob
-bob spec | head -n 20
 ```
 
-## 2. Physical CAD QA Loop (`bob eval --json`)
+## 2. One-Shot End-to-End Pipeline (Gates 1-4)
 
-Every `.pipe` asset MUST pass `bob eval --json` **before** exporting GLB/STL to Blender/USD/URDF:
+Run the full unattended pipeline from a single centralized `robot_spec.yaml` + SI-unit `.pipe` directory:
 
-- `watertight == true` (no open shells or inverted normals)
-- `warnings == []` (zero geometry/CSG warnings)
-- `components == 1` (no accidental floating fragments)
-- Expected `genus` (e.g., `0` for solid bolt/link, `1` for hex nut/washer/ring)
-- Exact vertical `bbox` contact (`|top.bbox.min[2] - support.bbox.max[2]| <= tol`)
-- Real material mass & inertia: `mass = rho * volume` (`steel`, `brass`, `aluminum`, `abs`)
+```bash
+export ISAAC_KIT_PORTABLE_ROOT="${ISAAC_KIT_PORTABLE_ROOT:-$HOME/.isaac-sim-6.2/kit}"
+python3 scripts/run_one_shot_pipeline.py \
+  --spec examples/bob_arm6_spec.yaml \
+  --pipes-dir examples/bob_arm6_pipes \
+  --out-dir ~/bob_arm6_bench/build \
+  --clean
+```
 
-Run the automated gate:
+| Stage | Script | Hard Gate Criteria |
+| --- | --- | --- |
+| **Gate 1 — CAD & Watertight** | `scripts/gate1_cad.py` + `scripts/mesh_inertia.py` | `watertight==true`, `non_manifold==0`, `boundary_edges==0`, `shell_count==1`, zero warnings, bbox err `<= 0.5 mm`, exact 3x3 inertia positive-definite + triangle inequalities |
+| **Visual/Collision Prep** | `scripts/blender_bob_to_usd.py` | Headless Blender 4.5 glTF Y-up -> Z-up bbox check (`<= 0.5 mm`), Smart UV, Cycles PBR bake (`BaseColor`/`Metallic`/`Roughness`/`Normal`), Z-up OBJ+USD visual, convex hull collision STL |
+| **URDF & MoveIt 2 Config** | `scripts/build_urdf_from_spec.py` | REP-103 joint-local frames, exact `<inertial>` (full 3x3), real `<limit>`/`<dynamics>`, minimal adjacent-only SRDF `disable_collisions` |
+| **Gate 2 — Kinematics & Inertia** | `scripts/gate2_kinematics_inertia.py` | `check_urdf` exit 0, no placeholder inertia, Home 3D capsule clearance `>= 3 mm`, URDF FK vs analytic DH `pos_err < 0.5 mm` & `ori_err < 0.05 deg` |
+| **Gate 3 — Isaac Sim 6.2 PhysX** | `/opt/isaac-sim/python.sh scripts/gate3_isaac_physics.py` | `TGS` (`dt=1/240s`, CCD, `pos_iter=24`), 5s gravity-hold droop `< 0.5 deg`, jitter `< 0.05 deg`, block contact penetration `< 3 mm`, RTX screenshot |
+| **Gate 4 — ROS 2 Closed-Loop** | `scripts/gate4_isaac_ros2_sim.py` + `scripts/gate4_ros2_moveit.py` | FastDDS `127.0.0.1` UDPv4-only, 4/4 targets converged (`< 0.05 rad`), Joint RMSE `< 0.08 rad`, effort saturation `< 0.95`, MP4 + GIF capture |
+
+## 3. Standalone CAD & Kinematics Gate (`bob_physics_gate.py`)
 
 ```bash
 python3 scripts/bob_physics_gate.py \
-  --pipe examples/bolt_nut_pair.pipe \
-  --material brass \
-  --require-parts bolt,nut \
-  --expect-genus nut=1 \
-  --contact nut:bolt:0.001 \
+  --pipe examples/bolt_nut_pair.pipe --material brass \
+  --require-parts bolt,nut --expect-genus nut=1 --contact nut:bolt:0.001 \
   --inertials-out /tmp/bolt_nut_inertials.json
-```
-
-Use `--dry-run` to validate CLI arguments and print the planned `bob eval --json` command without invoking `bob`.
-
-## 3. Anti-Floating-Part Rule & Kinematics Gate
-
-Never animate robot links with independent global coordinates that drift from parent joints:
-
-- Define every robot link in its **local joint frame**, driven strictly by parent-child forward kinematics `FK(q)`.
-- Model parallel grippers as a **wrist body + 2 independently actuated prismatic fingers** (never fused static U-blocks), with inner contact faces at `y = 0.0` so `±(gap/2)` closes flush on workpiece flats.
-- Verify every timestep `t` in your trajectory JSON with `--check-kinematics`:
-  - Link detachment `< 1e-4 m` (`0.000m` gap)
-  - Nut-to-socket seating `< 1e-3 m` while grasped
-  - Actuated clamp: `clamp_jaw_gap_error_m <= 5e-4`, `clamp_center_error_m <= 1e-3`, `clamp_axis_alignment_deg <= 1.0°`
-  - Inter-arm tool clearance `>= 3e-3 m` (`3 mm`)
-  - Fixture grounding `workpiece_support_gap_m <= 5e-4`
-  - Servo limits: `max_joint_vel_rad_s <= 3.14`, `max_joint_acc_rad_s2 <= 12.0`
-  - Helical pitch law `|(z - z0) + pitch * (theta / 2pi)| < 1e-3 m`
-  - Coaxial error `< 1e-3 m` & ground clearance `min_z >= 0.0`
-- Verify production PhysX/actuator/DR config with `--check-sim2real`:
-
-```bash
 python3 scripts/bob_physics_gate.py --check-kinematics trajectory_check.json
 python3 scripts/bob_physics_gate.py --check-sim2real sim2real_physics_spec.json
 ```
 
-## 4. Pipeline & References
+## 4. Production Anti-Patterns (Learned From Iterations 1-2)
 
-- See [references/sim-to-real-production-checklist.md](references/sim-to-real-production-checklist.md) for the mandatory production sim-to-real 1-shot checklist (`--require-parts`, actuated fingers, TGS PhysX, multi-angle QA).
-- See [references/bob-physics-pipeline.md](references/bob-physics-pipeline.md) for `.pipe` primitives (`thread`, `bevel`, `cut`, `add`, `revolve`, `tube`), JSON schema, inertial math, GLB/STL -> Blender/USD/URDF -> Isaac Sim PhysX workflow, and common pitfalls.
-- See [examples/bolt_nut_pair.pipe](examples/bolt_nut_pair.pipe) for a verified parametric M24 bolt + brass hex nut (`genus=1`).
+- **Bob custom material names**: Use built-in presets (`steel`, `aluminum`, `brass`, `abs`) inside `.pipe` to avoid `bob eval` warnings; set exact engineering densities (`al6061=2700`, `ss304=7930`, `cfrp=1600`) in `robot_spec.yaml`.
+- **Blender bundled Python**: Never `import yaml` inside Blender `--python` scripts; pass JSON (`gate1_report.json`) instead.
+- **Blender OBJ axis default**: Always pass `forward_axis="Y", up_axis="Z"` to `bpy.ops.wm.obj_export()` — default Y-up silently rotates URDF visuals 90 degrees!
+- **Isaac Sim 6.2 launcher**: Never call `SimulationApp(...)` inside `launch-isaac-sim --python` (causes nested Kit hang); use `/opt/isaac-sim/python.sh` for standalone scripts.
+- **Air-Gap ground plane**: Never call `world.scene.add_default_ground_plane()` offline (triggers 20s S3 timeout); define a local `Cube` with `UsdPhysics.CollisionAPI`.
+- **Isaac Sim 6.2 URDF API**: Use `URDFImporter` + `URDFImporterConfig` (`isaacsim.asset.importer.urdf`) instead of removed legacy `URDFCreateImportConfig`/`URDFParseAndImportFile` commands.
+- **Fast acceleration torque spikes**: Use smoothstep/minimum-jerk ramps (`>= 80` steps) in closed-loop tests so transient torque stays below `0.90` of `effort` limit.
+
+## 5. References
+
+- [references/sim-to-real-production-checklist.md](references/sim-to-real-production-checklist.md) — Production Sim-to-Real & Hardware SysID checklist.
+- [references/bob-physics-pipeline.md](references/bob-physics-pipeline.md) — `.pipe` primitives, inertial math, and troubleshooting.
+- [examples/bob_arm6_spec.yaml](examples/bob_arm6_spec.yaml) — Reference 6-DOF arm spec with DH table & 12 FK configs.
+- `scripts/sim2real_hooks.py` — Reusable latency buffer, encoder noise, camera calibration, and DR hooks.
