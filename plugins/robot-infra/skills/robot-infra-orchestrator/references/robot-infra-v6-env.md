@@ -4,7 +4,7 @@ Ground truth from `Fritingo/robot-infra` **v3.0.0** (`SPEC.md`, `doc/01-producti
 
 ## Ecosystem Version Matrix
 - `Fritingo/robot-infra`: **v3.0.0** (`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`; internal mirror `registry.internal:5000/robot-infra/workspace:3.0.0`; dual zero-loop Helm charts `robot-platform` & `robot-workspace` `3.0.0`)
-- `Fritingo/robot-skill`: **v3.3.0** (`fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`)
+- `Fritingo/robot-skill`: **v3.7.0** (`fritingo/robot-skill:v3`, `:v3.7.0`, `:latest`)
 - `Fritingo/robot-curobo`: **v1.2.0** (`fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`)
 
 ## Complete Air-Gap Docker Images Inventory
@@ -20,7 +20,7 @@ See `robot-infra/doc/01-production-deploy.md` for full build/mirror commands (`d
      - `registry.internal:5000/library/busybox:1.38-musl` (`busybox:1.38-musl` — `smoke-test-tenant.sh` Gate C.3 `SMOKE_COMPOSE_IMAGE`, unified with A2 helper replacing `alpine:3.20`)
      - `registry.internal:5000/library/ros:jazzy-ros-base` (or `osrf/ros:jazzy-ros-base` — `SMOKE_ROS_IMAGE` / `Dockerfile.curobo` `BASE_IMAGE`)
 2. **B. Offline Skill Distribution Bundles** (NOT K8s runtime Pods; built on `busybox:1.38-musl`, extracted once onto `/opt/robot-skills` ROX PVC):
-   - `fritingo/robot-skill:v3.3.0` (`:v3`, `:latest`)
+   - `fritingo/robot-skill:v3.7.0` (`:v3`, `:latest`)
    - `fritingo/robot-curobo:v1.2.0` (`:v1`, `:latest`) — skill bundle zip only, NOT a cuRobo runtime image
 3. **C. External Build-Machine Base Images** (build-time `FROM` ONLY — NOT pulled by K8s cluster):
    - `node:22-slim`, `golang:1.26.12-bookworm`, `ubuntu:24.04` (`robot-infra/Dockerfile`)

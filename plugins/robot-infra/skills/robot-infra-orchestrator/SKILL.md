@@ -78,6 +78,6 @@ python3 scripts/validate_isaac_ros.py --ros-ws ~/ros2_ws --image frame.png
 - **L4**: Rendered frame / sensor output inspection.
 - **L5–L6**: Closed-loop autonomy, MoveIt 2, or hardware execution (with explicit speed/safety bounds).
 
-## SSOT Contract & Delivery Gate (v3.3.0)
+## SSOT Contract & Delivery Gate (v3.7.0)
 - Share `spec/robot_spec.yaml` + `spec/scenario_targets.yaml` across Blender, URDF, Isaac Sim, and MoveIt 2 (never duplicate target coordinates).
 - Run `validate_isaac_ros.py --report <doc.md> --image-mode render|ui --strict` before committing.

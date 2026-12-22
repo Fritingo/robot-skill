@@ -1,4 +1,4 @@
-"""Unit tests for the robot-infra v3.4.0 plugin and its scripts (standard library only).
+"""Unit tests for the robot-infra v3.7.0 plugin and its scripts (standard library only).
 
 Run:  python3 -W error::ResourceWarning -m unittest discover -s tests -v
 """

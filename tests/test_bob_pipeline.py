@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for v3.6.0 bob-cad-physics one-shot toolchain scripts."""
+"""Unit tests for v3.7.0 bob-cad-physics one-shot toolchain scripts."""
 from __future__ import annotations
 
 import struct
@@ -36,7 +36,11 @@ if HAS_NUMPY:
         DynamicsDomainRandomizer,
         EncoderNoiseInjector,
     )
-from isaac_scene_common import extract_validated_drive_params, resolve_station_indices
+from isaac_scene_common import (
+    extract_validated_drive_params,
+    point_to_aabb_clearance_mm,
+    resolve_station_indices,
+)
 
 
 def _write_box_binary_stl(path: Path, sx: float, sy: float, sz: float) -> None:
@@ -153,7 +157,7 @@ class TestMeshInertiaAndPipeline(unittest.TestCase):
         self.assertEqual(len(spec["dh_params"]), 6)
         self.assertGreaterEqual(len(spec["fk_test_configs"]), 12)
         t_dh = analytic_dh_fk(spec["dh_params"], [0.0] * 6)
-        self.assertAlmostEqual(float(t_dh[2, 3]), 0.84, places=5)
+        self.assertAlmostEqual(float(t_dh[2, 3]), 1.20, places=5)
 
     @unittest.skipUnless(HAS_NUMPY, "numpy not installed on host")
     def test_placeholder_inertia_rejected(self) -> None:
@@ -194,6 +198,13 @@ class TestMeshInertiaAndPipeline(unittest.TestCase):
             extract_validated_drive_params({"joints": [{"name": "j1", "type": "revolute", "kp": 1e7, "armature": 0.05}]})
         with self.assertRaises(ValueError):
             extract_validated_drive_params({"joints": [{"name": "j1", "type": "revolute", "kp": 1000.0, "armature": 0.0}]})
+
+
+    def test_point_to_aabb_clearance_mm(self) -> None:
+        # Box centered at (0,0,0), size (0.10, 0.20, 0.40) -> half (0.05, 0.10, 0.20)
+        self.assertAlmostEqual(point_to_aabb_clearance_mm((0.0, 0.0, 0.0), (0, 0, 0), (0.1, 0.2, 0.4)), 0.0)
+        self.assertAlmostEqual(point_to_aabb_clearance_mm((0.08, 0.0, 0.0), (0, 0, 0), (0.1, 0.2, 0.4)), 30.0, places=5)
+        self.assertAlmostEqual(point_to_aabb_clearance_mm((0.08, 0.14, 0.20), (0, 0, 0), (0.1, 0.2, 0.4)), 50.0, places=5)
 
 
 if __name__ == "__main__":

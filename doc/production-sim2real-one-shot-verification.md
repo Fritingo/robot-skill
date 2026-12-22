@@ -56,11 +56,13 @@ A 6-DOF industrial benchmark arm (`bob_arm6`) plus its brass calibration block f
 | `/compute_ik` success rate | **`4 / 4 (100%)`** |
 | OMPL RRTConnect `/move_action` | **`4 / 4 (100%)`** (`15 / 15 / 15 / 11` waypoints) |
 | Pedestal `CollisionObject` SSOT parity | **`3`** (`gate4_station_indices: [0, 2, 3]`) |
+| Min 3D obstacle clearance (`CentralPartition`) | **`131.64 mm`** (`> 5.0 mm`) |
 | Sim-to-Real hooks active | `latency=1 step`, `enc_noise=0.0001 rad`, `17-bit` |
-| Closed-loop Joint RMSE | **`0.00359 rad`** (`< 0.05 rad`) |
-| Peak effort saturation ratio | **`0.588`** (`< 0.90`) |
-| EE position errors (4 targets) | `3.40`, `4.32`, `5.40`, `4.36 mm` |
-| Simulation time / RTX frames | `25.89 s` / `360` (`1280x720`, 20 fps) |
+| Closed-loop Joint RMSE | **`0.00366 rad`** (`< 0.05 rad`) |
+| Peak effort saturation ratio | **`0.604`** (`< 0.90`) |
+| EE position errors (4 targets) | `1.80`, `2.42`, `3.66`, `3.61 mm` |
+| Simulation time / RTX frames | `26.05 s` / `360` (`1280x720`, 20 fps) |
+| Zero-skipped Pod unit tests (`numpy` enabled) | **`77 / 77 OK (0 skipped)`** |
 
 ### v3.7.0 New Gate Checks (Live in `alice` Pod)
 - **`printable_cad_gate.py --units m --strict-codesign`** (`calib_block.stl` + `bundle.json` emit/validate): **`passed: true`**, `bbox_mm: {dx: 80.0, dy: 80.0, dz: 80.0}`, `bed_contact_area_mm2: 6399.9997`, `overhang_ratio_pct: 0.0`.

@@ -119,6 +119,7 @@ def main() -> int:
             apply_finite_joint_drives,
             apply_link_pbr_materials,
             configure_physx_tgs_and_ground,
+            point_to_aabb_clearance_mm,
             resolve_station_indices,
             setup_three_point_lighting,
         )
@@ -264,6 +265,7 @@ def main() -> int:
         frame_idx = 0
         sq_errs = []
         max_sat = 0.0
+        min_obs_clearance_mm = float("inf")
         step_idx = 0
 
         while not stop_flag.exists() and (time.monotonic() - start_wall) < args.max_seconds:
@@ -281,6 +283,15 @@ def main() -> int:
                 sat = float(np.max(np.abs(eff) / np.maximum(effort_limits, 1e-6)))
                 max_sat = max(max_sat, sat)
             sq_errs.append((q_meas - target_q) ** 2)
+
+            if obs and exec_active and step_idx % 8 == 0:
+                _, tf_cur = urdf_fk(Path(args.urdf), dict(zip(joint_names, q_meas)), base_link, tip_link)
+                clr = point_to_aabb_clearance_mm(
+                    tf_cur[:3, 3],
+                    obs.get("center", [0.45, 0.0, 0.18]),
+                    obs.get("size", [0.08, 0.10, 0.36]),
+                )
+                min_obs_clearance_mm = min(min_obs_clearance_mm, clr)
 
             # Publish /clock and /joint_states every 4 steps (60 Hz)
             if step_idx % 4 == 0:
@@ -343,6 +354,7 @@ def main() -> int:
             "frames_captured": frame_idx,
             "joint_tracking_rmse_rad": rmse,
             "max_effort_saturation_ratio": max_sat,
+            "min_obstacle_clearance_mm": None if min_obs_clearance_mm == float("inf") else float(min_obs_clearance_mm),
             "mp4": str(mp4_path) if mp4_path.is_file() else None,
             "gif": str(gif_path) if gif_path.is_file() else None,
         }

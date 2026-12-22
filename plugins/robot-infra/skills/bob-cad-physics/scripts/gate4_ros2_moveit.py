@@ -397,6 +397,9 @@ def main(argv: list[str] | None = None) -> int:
         errors.append(f"joint tracking RMSE {rmse:.4f} rad > 0.05 rad")
     if sat >= 0.90:
         errors.append(f"effort saturation {sat:.3f} >= 0.90")
+    min_obs_clr = telemetry.get("min_obstacle_clearance_mm")
+    if min_obs_clr is not None and float(min_obs_clr) <= 5.0:
+        errors.append(f"obstacle clearance {float(min_obs_clr):.2f} mm <= 5.0 mm")
 
     n_tgts = len(targets)
     report = {

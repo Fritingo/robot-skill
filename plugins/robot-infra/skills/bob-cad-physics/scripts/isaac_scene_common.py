@@ -32,6 +32,20 @@ PBR_PRESETS: dict[str, tuple[tuple[float, float, float], float, float]] = {
 }
 
 
+def point_to_aabb_clearance_mm(
+    point_xyz: tuple[float, float, float] | list[float],
+    box_center: tuple[float, float, float] | list[float],
+    box_size: tuple[float, float, float] | list[float],
+) -> float:
+    """Return exact Euclidean distance (mm) from a 3D point to an axis-aligned box (0.0 if inside)."""
+    sq = 0.0
+    for p, c, s in zip(point_xyz, box_center, box_size):
+        half = 0.5 * float(s)
+        d = max(abs(float(p) - float(c)) - half, 0.0)
+        sq += d * d
+    return (sq ** 0.5) * 1000.0
+
+
 def resolve_station_indices(spec: dict[str, Any]) -> list[int]:
     """Return valid Gate 4 workstation target indices from spec (default [0, 2, 3])."""
     targets = spec.get("gate4_joint_targets", [])
@@ -174,12 +188,27 @@ def apply_link_pbr_materials(stage: Any, prim_path: str, spec: dict[str, Any]) -
     for prim in stage.Traverse():
         if not prim.GetPath().HasPrefix(root):
             continue
-        if prim.IsA(UsdGeom.Mesh) or prim.IsA(UsdGeom.Subset):
+        if prim.IsA(UsdShade.Shader):
+            sp = str(prim.GetPath())
+            for lk_name, (_, rgb) in created_mats.items():
+                if lk_name in sp:
+                    mkey = link_mats.get(lk_name, "al6061")
+                    _, met, rgh = LINK_PBR_OVERRIDES.get(
+                        lk_name, PBR_PRESETS.get(mkey, PBR_PRESETS["al6061"])
+                    )
+                    sh = UsdShade.Shader(prim)
+                    sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
+                    sh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(float(met))
+                    sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(float(rgh))
+                    break
+        elif prim.IsA(UsdGeom.Mesh) or prim.IsA(UsdGeom.Subset):
             p = prim.GetParent()
             while p.IsValid() and p.GetPath() != root:
                 if p.GetName() in created_mats:
                     mat, rgb = created_mats[p.GetName()]
-                    UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat)
+                    UsdShade.MaterialBindingAPI.Apply(prim).Bind(
+                        mat, UsdShade.Tokens.strongerThanDescendants
+                    )
                     if prim.IsA(UsdGeom.Mesh):
                         UsdGeom.Gprim(prim).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
                     break
