@@ -264,15 +264,18 @@ def main() -> int:
         col_sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.36)
         col_mat.CreateSurfaceOutput().ConnectToSource(col_sh.ConnectableAPI(), "surface")
 
-        for idx, tgt_q in enumerate(spec.get("gate4_joint_targets", [])[:3]):
+        all_targets = spec.get("gate4_joint_targets", [])
+        station_indices = [i for i in (0, 2, 3) if i < len(all_targets)]
+        for s_idx, t_idx in enumerate(station_indices):
+            tgt_q = all_targets[t_idx]
             _, tf_tgt = urdf_fk(Path(args.urdf), dict(zip(joint_names, tgt_q)), base_link, tip_link)
             pos = tf_tgt[:3, 3]
             px, py, ee_z = float(pos[0]), float(pos[1]), float(pos[2])
             ped_h = max(0.12, ee_z - 0.045)
-            rgb = marker_colors[idx % len(marker_colors)]
+            rgb = marker_colors[s_idx % len(marker_colors)]
 
             # Solid grounded steel column (z=0.0 -> ped_h - 0.015)
-            cp = stage.DefinePrim(f"/World/StationCol_{idx}", "Cylinder")
+            cp = stage.DefinePrim(f"/World/StationCol_{s_idx}", "Cylinder")
             c_geom = UsdGeom.Cylinder(cp)
             c_geom.CreateRadiusAttr(0.045)
             c_geom.CreateHeightAttr(ped_h - 0.015)
@@ -281,13 +284,13 @@ def main() -> int:
             UsdShade.MaterialBindingAPI.Apply(cp).Bind(col_mat)
 
             # Color-coded anodized top pad seated flush on column
-            pp = stage.DefinePrim(f"/World/StationPad_{idx}", "Cylinder")
+            pp = stage.DefinePrim(f"/World/StationPad_{s_idx}", "Cylinder")
             p_geom = UsdGeom.Cylinder(pp)
             p_geom.CreateRadiusAttr(0.056)
             p_geom.CreateHeightAttr(0.015)
             UsdGeom.Xformable(pp).AddTranslateOp().Set(Gf.Vec3d(px, py, ped_h - 0.0075))
             UsdPhysics.CollisionAPI.Apply(pp)
-            m_path = Sdf.Path(f"/World/Looks/mat_target_{idx}")
+            m_path = Sdf.Path(f"/World/Looks/mat_target_{s_idx}")
             m_mat = UsdShade.Material.Define(stage, m_path)
             m_sh = UsdShade.Shader.Define(stage, m_path.AppendPath("PreviewSurface"))
             m_sh.CreateIdAttr("UsdPreviewSurface")
